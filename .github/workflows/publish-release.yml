@@ -1,0 +1,29 @@
+name: Publicar AutomaCentral v0.6.20
+on:
+  push:
+    branches: ['release/v0.6.20']
+    paths: ['.release/READY']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remontar instaladores e verificar SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for folder in .release/parts/*; do
+            filename="$(basename "$folder")"
+            cat "$folder"/*.part > "dist/$filename"
+          done
+          (cd dist && sha256sum -c ../.release/SHA256SUMS)
+          cp .release/SHA256SUMS dist/
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.6.20 dist/* --target f0bcba535a7aa6e3bf30eeab80b901ce6c093427 --title "AutomaCentral 0.6.20 — suíte completa" --notes-file .release/NOTAS.md --prerelease
