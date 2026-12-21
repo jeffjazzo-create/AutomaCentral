@@ -1,13 +1,13 @@
 Unicode true
-Name "AutomaCentral Agent 0.6.9"
-OutFile "../AutomaCentral-Agent-Setup-0.6.9.exe"
+Name "AutomaCentral Agent 0.6.10"
+OutFile "../AutomaCentral-Agent-Setup-0.6.10.exe"
 InstallDir "$PROGRAMFILES64\Codegris\AutomaCentralAgent"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 Icon "payload/automacentral.ico"
-VIProductVersion "0.6.9.0"
+VIProductVersion "0.6.10.0"
 VIAddVersionKey "ProductName" "AutomaCentral Agent"
-VIAddVersionKey "FileVersion" "0.6.9.0"
+VIAddVersionKey "FileVersion" "0.6.10.0"
 VIAddVersionKey "FileDescription" "Agent de monitoramento AutomaCentral"
 VIAddVersionKey "LegalCopyright" "Codegris Sistemas"
 !include "MUI2.nsh"
