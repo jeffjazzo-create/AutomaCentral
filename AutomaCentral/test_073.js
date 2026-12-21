@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm');
+const data={houses:[{id:'h',name:'Gateway'}],versions:[{id:'v',name:'ERP',house:'h'}],machines:[{id:'m',client:'a',terminal:'PDV 1',house:'h',versionId:'v'},{id:'m2',client:'a',terminal:'PDV 2',house:'h',versionId:'v'},{id:'m3',client:'a',terminal:'Impressora'},{id:'m4',client:'b',terminal:'B',house:'h',versionId:'v'}],systems:[{id:'sy',client:'a',machine:'m2',house:'h',version:'v'},{id:'other',client:'b',house:'h',version:'v'}]};
+const rows=k=>data[k]||[],by=(k,id)=>rows(k).find(r=>r.id===id);
+let src=fs.readFileSync('operations71.js','utf8').split('function cnpjScope75')[1].split('const edit71=edit')[0];
+eval('function cnpjScope75'+src+';globalThis.links=contractLinks73;globalThis.linkLabel=contractLinkLabel73');
+assert.deepEqual(links('a').map(x=>x.key).sort(),['m:m','m:m3','s:sy']);
+assert.equal(links('a').find(x=>x.key==='m:m').label,'Gateway · ERP · PDV 1 (terminal)');
+assert.equal(links('a').find(x=>x.key==='m:m3').installed,false);
+assert.deepEqual(links('b').map(x=>x.key).sort(),['m:m4','s:other']);
+assert.deepEqual(links('c'),[]);assert.deepEqual(links(''),[]);
+assert(links('a','m2').some(x=>x.key==='m:m2'));
+assert.match(linkLabel({client:'a',machine:'m2'}),/PDV 2/);
+console.log('OK: filtros de cliente, identificação das duas origens, deduplicação, equipamento sem sistema e vínculo legado.');

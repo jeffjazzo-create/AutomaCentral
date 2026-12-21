@@ -1,0 +1,280 @@
+/* Central de licenciamento e ciclos do financeiro, sem cadastros duplicados. */
+menus.find(g=>g[0]==='OPERAÇÃO')[1].push(['licensing71','Central de licenciamento','⚿']);
+const allow71=allowed;allowed=k=>k==='licensing71'?perm('clients'):allow71(k);
+schemas.monthly.fields.push(R('system','Sistema vinculado (licenciamento)','systems'));
+schemas.monthly.fields.push(R('machine','Terminal vinculado (se não houver sistema)','machines'));
+schemas.contracts.fields.push(R('machine','Terminal vinculado (se não houver sistema)','machines'));
+const lc71={tab:'monitor',group:'',system:'*',groupChosen:false,period:'month',query:'',items:[],loading:false};
+const day71=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+const date71=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'—';
+function addMonth71(d,i,end=false){let [y,m,day]=d.split('-').map(Number),v=new Date(Date.UTC(y,m-1+i,1)),last=new Date(Date.UTC(v.getUTCFullYear(),v.getUTCMonth()+1,0)).getUTCDate();v.setUTCDate(end?last:Math.min(day,last));return v.toISOString().slice(0,10)}
+function range71(){let d=day71(),m=d.slice(0,7),next=addMonth71(m+'-01',1).slice(0,7);return {d,m,next}}
+function period71(r,p){let {d,m,next}=range71();return p==='expired'?r.expiry<d:p==='next'?r.expiry.slice(0,7)===next:r.expiry.slice(0,7)===m}
+function filter71(r){let c=by('clients',r.client)||{};return !lc71.query||norm([c.name,c.trade,c.cnpj].join(' ')).includes(norm(lc71.query))||(/^[\d.\/\s-]+$/.test(lc71.query)&&digits70(c.cnpj).includes(digits70(lc71.query))&&digits70(lc71.query).length>0)}
+function button71(t,attr,val='',cl=''){return '<button type="button" class="'+cl+'" '+attr+'="'+esc(val)+'">'+esc(t)+'</button>'}
+function lcOpen71(id,t){if(t==='Financeiro'&&!perm('finance'))return toast('Sem permissão financeira');openClient(id);tab=t;clientPage();rememberTab()}
+function licensingPage71(){
+ let host=$('#main');if(!host)return;
+ let items=lc71.items,month=items.filter(r=>period71(r,'month')).length,next=items.filter(r=>period71(r,'next')).length;
+ host.innerHTML=head('Central de licenciamento','Renovações de licenças e certificados', '<span class="badge blue">Este mês: '+month+'</span> <span class="badge blue">Próximo mês: '+next+'</span> '+button71('Atualizar','data-reload71'))+
+ '<section class="panel"><div class="tabs license-tabs71">'+[['monitor','Monitor de vencimentos'],['bi','BI e projeções'],['rules','Regras de renovação'],['txt','Importar lote TXT']].map(([k,t])=>button71(t,'data-lctab71',k,lc71.tab===k?'active':'')).join('')+'</div><div id="lccontent71"></div></section>';
+ host.querySelectorAll('[data-lctab71]').forEach(b=>b.onclick=()=>{lc71.tab=b.dataset.lctab71;licensingPage71()});host.querySelector('[data-reload71]').onclick=loadLicensing71;
+ if(lc71.tab==='monitor')monitorUI71();else if(lc71.tab==='bi')bi71();else if(lc71.tab==='rules')rules71();else $('#lccontent71').innerHTML='<div class="subcard"><h3>Sincronizador Mobility por lote</h3><label>Arquivo de renovação (.txt)<input type="file" accept=".txt" disabled></label><p class="notice">Importação pendente: será habilitada após a validação do formato real do TXT da Mobility. Nenhum arquivo será processado por enquanto.</p><button disabled>Carregar e atualizar</button></div>';
+}
+async function loadLicensing71(){try{lc71.items=await api('licensing-monitor');if(view==='licensing71'&&!current)licensingPage71()}catch(e){err(e)}}
+function reportRows71(list,full=false){
+ let headers=full?['Razão','CNPJ','Contato','Telefone','Celular','Terminal','Tipo','Mensal','Último boleto','Reajuste','Pedir','Pedido','Boleto feito','Vencimento','Conferido']:['Razão / cliente','CNPJ','Tipo','Terminal','Vencimento'];
+ return {headers,groups:[...new Set(list.map(r=>r.houseName+(r.systemName?' / '+r.systemName:'')))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(h=>({h,rows:list.filter(r=>r.houseName+(r.systemName?' / '+r.systemName:'')===h).map(r=>{let c=by('clients',r.client)||{},m=by('terminaltypes',r.terminalType);return full?[c.name,c.cnpj,c.contact,c.phone,c.mobile||c.cellphone||'',r.terminal,r.type==='Licença'?'Licença por '+(r.licenseScope||'Terminal'):(m?.name||r.type),r.sharedContract?'Contrato compartilhado':r.monthly===''||r.monthly==null?'':fmt(r.monthly),r.lastBoleto?date71(r.lastBoleto):'','','','','',date71(r.expiry),'']:[c.name,c.cnpj,r.type==='Licença'?'Licença por '+(r.licenseScope||'Terminal'):r.type,r.terminal,date71(r.expiry)]})}))}
+}
+function exportLic71(list,pdf){
+ let {headers,groups}=reportRows71(list,!pdf),period={month:'Mês atual',next:'Próximo mês',expired:'Vencidas'}[lc71.period];
+ let html='<h1>Monitor de vencimentos</h1><p>Filtro: '+period+' · '+list.length+' registro(s) · '+date71(day71())+'</p>'+groups.map(g=>'<h3>'+esc(g.h)+' ('+g.rows.length+')</h3><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+g.rows.map(r=>'<tr>'+r.map(v=>'<td style="mso-number-format:\\@">'+esc(String(v??'').replace(/^[=+@-]/,"'$&"))+'</td>').join('')+'</tr>').join('')+'</tbody></table>').join('');
+ if(pdf)return printWindow('Relatório de Prospecção de Vencimentos',html,'h3{margin-top:12px}thead{display:table-header-group}tr{break-inside:avoid}');
+ let blob=new Blob(['\ufeff<html><meta charset="utf-8"><body>'+html+'</body></html>'],{type:'application/vnd.ms-excel;charset=utf-8'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='Monitor_Vencimentos_'+day71()+'.xls';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)
+}
+function monitorUI71(){
+ let host=$('#lccontent71'),items=lc71.items.filter(r=>period71(r,lc71.period));
+ let groups=new Map(rows('houses').map(h=>[h.id,h.name]));for(const r of lc71.items)groups.set(r.house,r.houseName);groups.set('certificates','Certificados');
+ let groupList=[...groups].sort((a,b)=>(a[0]==='certificates')-(b[0]==='certificates')||a[1].localeCompare(b[1],'pt-BR'));
+ if(!groups.has(lc71.group)||!lc71.groupChosen)lc71.group=groupList.find(([g])=>items.some(r=>r.house===g))?.[0]??groupList[0]?.[0]??'';
+ let scoped=items.filter(r=>r.house===lc71.group);
+ let systems=new Map(rows('versions').filter(v=>v.house===lc71.group).map(v=>[v.id,v.name]));for(const r of lc71.items.filter(r=>r.house===lc71.group))if(r.system||r.type==='Licença')systems.set(r.system||'',''+(r.systemName||'Sem sistema definido'));
+ if(lc71.system!=='*'&&!systems.has(lc71.system))lc71.system='*';
+ let tabs=groupList.map(([g,label])=>button71(label+' · '+items.filter(r=>r.house===g).length,'data-lcgroup71',g,g===lc71.group?'active':'')).join('');
+ let subtabs=lc71.group==='certificates'||!systems.size?'':'<div class="license-systemtabs72" role="tablist">'+button71('Todos os sistemas · '+scoped.length,'data-lcsystem72','*',lc71.system==='*'?'active':'')+[...systems].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR')).map(([id,label])=>button71(label+' · '+scoped.filter(r=>(r.system||'')===id).length,'data-lcsystem72',id,lc71.system===id?'active':'')).join('')+'</div>';
+ host.innerHTML='<div class="filters license-filters71"><input id="lcsearch71" placeholder="Filtrar por cliente ou CNPJ" value="'+esc(lc71.query)+'"><div class="actions">'+button71('Excel','data-export71','xls')+button71('PDF','data-export71','pdf')+[['expired','Vencidas'],['month','Mês atual'],['next','Próximo mês']].map(([k,t])=>button71(t,'data-period71',k,lc71.period===k?'primary':'')).join('')+'</div></div><div class="license-groups71 tabs" role="tablist">'+tabs+'</div>'+subtabs+'<div id="lclist71"></div>';
+ function list(){let all=items.filter(filter71),arr=all.filter(r=>r.house===lc71.group&&(lc71.system==='*'||(r.system||'')===lc71.system));
+ $('#lclist71').innerHTML='<div class="tablewrap"><table><thead><tr><th>Cliente / CNPJ</th><th>Tipo / terminal</th><th>Vencimento</th><th>Ações</th></tr></thead><tbody>'+arr.map(r=>{let c=by('clients',r.client)||{},date=r.expiry<day71()?badge('Vencido'):esc(new Date(r.expiry+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'long'}));return '<tr><td><b>'+esc(c.trade||c.name)+'</b><br><small>'+esc(c.cnpj)+'</small></td><td>'+badge(r.type)+' '+badge(r.mode)+'<br>'+esc(r.terminal)+(r.systemName?' · '+esc(r.systemName):'')+(r.type==='Licença'?'<br><small class="muted">Licença por '+esc(r.licenseScope||'Terminal')+'</small>':'')+(r.cnpjMissing?'<br><small class="muted">CNPJ não cadastrado</small>':'')+(r.groupConflict?'<br><small class="muted">Chaves ou vencimentos divergentes neste CNPJ.</small>':'')+(r.sharedContract?'<br><small class="muted">Contrato compartilhado · licença individual'+(!r.licenseExpiry?' · sem vencimento próprio; exibindo boleto':'')+'</small>':'')+(r.recordConflict?'<br><small class="muted">Mais de um sistema compatível no terminal; confira os vínculos.</small>':'')+(r.linkWarning?'<br><small class="muted">'+(r.linkConflict?'Mais de um contrato vinculado; confira no financeiro':'Sem último boleto vinculado; mostra data cadastrada')+'</small>':'')+'</td><td>'+date71(r.expiry)+'<br>'+date+'</td><td>'+button71(r.type==='Certificado'?'Arquivos':r.mode==='Boleto'?'Financeiro':'Chave','data-lcact71',r.id)+'</td></tr>'}).join('')+'</tbody></table></div>'+(!arr.length?'<p class="empty">Nenhum vencimento neste filtro.</p>':'');
+ host.querySelectorAll('[data-lcact71]').forEach(b=>b.onclick=()=>{let r=arr.find(x=>x.id===b.dataset.lcact71);if(r.type==='Certificado')lcOpen71(r.client,'Arquivos');else if(r.mode==='Boleto')lcOpen71(r.financeClient||r.client,'Financeiro');else key71(r)});
+ host.querySelectorAll('[data-export71]').forEach(b=>b.onclick=()=>exportLic71(all,b.dataset.export71==='pdf'))}
+ list();$('#lcsearch71').oninput=e=>{lc71.query=e.target.value;list()};host.querySelectorAll('[data-period71]').forEach(b=>b.onclick=()=>{lc71.period=b.dataset.period71;monitorUI71()});host.querySelectorAll('[data-lcgroup71]').forEach(b=>b.onclick=()=>{lc71.group=b.dataset.lcgroup71;lc71.groupChosen=true;lc71.system='*';monitorUI71()});host.querySelectorAll('[data-lcsystem72]').forEach(b=>b.onclick=()=>{lc71.system=b.dataset.lcsystem72;monitorUI71()});
+}
+function key71(r){if(r.cnpjMissing)return toast('Cadastre o CNPJ do cliente antes de renovar');if(r.recordConflict)return toast('Confira os vínculos do terminal antes de renovar');let rec=by(r.kind,r.record)||{},rule=r.rule,base=rule.base==='Vencimento anterior'&&r.licenseExpiry?r.licenseExpiry:day71(),auto=rule.term==='Fixo'?addMonth71(base,Number(rule.months),rule.endMonth):'',html='<p><b>'+esc(name('clients',r.client))+'</b> · Terminal '+esc(r.terminal)+'</p><p>Vencimento atual: '+date71(r.licenseExpiry)+'</p>'+(r.licenseScope==='CNPJ'?'<p class="notice">A nova chave e o vencimento serão salvos uma única vez na licença compartilhada deste CNPJ.</p>'+ (r.groupConflict?'<label class="row"><input type="checkbox" name="confirmGroup" required> Confirmo a substituição das chaves e vencimentos divergentes.</label>':''):'')+(r.sharedContract?'<p class="notice">A renovação altera somente esta licença. Para alterar o boleto compartilhado, use o financeiro do contrato.</p>':'')+'<label>Chave da licença (software house)<textarea name="key" required></textarea></label><label>Data de vencimento<input type="date" name="expiry" value="'+esc(auto)+'" '+(auto?'readonly':'')+' required></label>';modal('Inserir chave de licença',html,perm('clients',true)?async f=>{await api('licensing-key',{id:r.id,expected:rec.updated,...f,groupToken:r.groupToken,confirmGroup:!!f.confirmGroup});await refresh();await loadLicensing71();toast('Licença registrada')}:null);let input=$('#modalform input[name=expiry]');if(!auto&&rule.endMonth&&input)input.onchange=()=>{if(input.value)input.value=addMonth71(input.value,0,true)}}
+function bi71(){
+ let future=lc71.items.filter(r=>r.expiry>=day71()),months=[...new Set(future.map(r=>r.expiry.slice(0,7)))].sort(),groups=[...new Set(lc71.items.map(r=>r.houseName+(r.systemName?' / '+r.systemName:'')))].sort(),counts=months.map(m=>future.filter(r=>r.expiry.startsWith(m)).length),gcounts=groups.map(m=>lc71.items.filter(r=>r.houseName+(r.systemName?' / '+r.systemName:'')===m).length),max=Math.max(1,...counts),sum=Math.max(1,lc71.items.length),colors=['#3377e8','#149d99','#e5a233','#8b6bcc','#c6657e','#597caa','#60a66e','#9d8471'];let at=0,stops=gcounts.map((n,i)=>{let a=at;at+=n/sum*100;return colors[i%colors.length]+' '+a+'% '+at+'%'}).join(',');
+ $('#lccontent71').innerHTML='<div class="license-bi71"><div class="subcard"><h3>Renovações mensais (projeção)</h3><div class="chart71">'+months.map((m,i)=>'<div class="chartcol71"><b>'+counts[i]+'</b><i style="height:'+Math.max(3,counts[i]/max*180)+'px"></i><small>'+date71(m+'-01').slice(3)+'</small></div>').join('')+'</div>'+(!months.length?'<p class="empty">Sem vencimentos futuros.</p>':'')+'</div><div class="subcard"><h3>Distribuição por sistema / software house</h3>'+(groups.length?'<div class="donut71" style="background:conic-gradient('+stops+')"><b>'+lc71.items.length+'</b></div>':'')+groups.map((g,i)=>'<div class="listitem"><span><i class="dot71" style="background:'+colors[i%colors.length]+'"></i> '+esc(g)+'</span><b>'+gcounts[i]+'</b></div>').join('')+'</div></div>'
+}
+let ruleSelected72='';
+function rules71(){
+ let list=rows('licensingrules'),write=perm('clients',true)&&perm('catalog',true),r=by('licensingrules',ruleSelected72)||{},host=$('#lccontent71');
+ const opt=(v,label,selected)=>'<option value="'+esc(v)+'" '+(selected?'selected':'')+'>'+esc(label)+'</option>';
+ let form='<form id="ruleform72" class="rule-editor72"><div class="rule-heading72"><h3>Configurar regra</h3>'+(r.id?button71('Nova regra','data-newrule72'):'')+'</div><div class="rule-fields72"><label>Software house<select name="house" required>'+opt('','Selecione...',!r.house)+rows('houses').map(h=>opt(h.id,h.name,h.id===r.house)).join('')+'</select></label><label>Sistema específico<select name="system"></select></label><div class="rule-pair72"><label>Modo de prazo<select name="term">'+opt('Manual','Data manual',r.term==='Manual')+opt('Fixo','Meses fixos',r.term!=='Manual')+'</select></label><label>Meses<input type="number" name="months" min="1" max="120" step="1" value="'+esc(r.months||6)+'"></label></div><label>Cálculo base<select name="base">'+opt('Vencimento anterior','Vencimento anterior',!r.base||r.base==='Vencimento anterior')+opt('Data da Renovação','Data da Renovação',r.base==='Data atual'||r.base==='Data da Renovação')+'</select></label><label class="rule-switch72"><input name="endMonth" type="checkbox" '+(r.id?r.endMonth?'checked':'':'checked')+'><span>Forçar último dia do mês</span></label><label class="rule-switch72"><input name="syncBoleto" type="checkbox" '+(r.syncBoleto?'checked':'')+'><span>Sincronizar venc. do boleto</span></label><button type="submit" class="primary rule-save72">Salvar regra</button></div></form>';
+ let tableHtml='<section class="rule-list72"><div class="rule-heading72"><h3>Regras de renovação ativas</h3></div><div class="tablewrap"><table><thead><tr><th>Software house / sistema</th><th>Configuração</th><th>Modo</th><th>Ações</th></tr></thead><tbody>'+list.slice().sort((a,b)=>name('houses',a.house).localeCompare(name('houses',b.house),'pt-BR')).map(x=>'<tr><td><b>'+esc(name('houses',x.house))+'</b><br><small class="muted">'+esc(x.system?name('versions',x.system):'Todos os sistemas')+'</small></td><td>'+badge(x.term==='Fixo'?'+'+x.months+' meses':'Data manual')+'<br><small class="muted">Base: '+esc(x.base==='Data atual'?'Data da Renovação':x.base)+'</small></td><td>'+esc(x.endMonth?'Fim do mês':'Data normal')+'<br><small class="muted">'+(x.syncBoleto?'Sincroniza boleto':'')+'</small></td><td><div class="actions">'+(write?button71('Editar','data-edrule72',x.id)+button71('Excluir','data-delrule72',x.id):'')+'</div></td></tr>').join('')+'</tbody></table></div>'+(!list.length?'<p class="empty">Nenhuma regra configurada.</p>':'')+'</section>';
+ host.innerHTML='<p class="notice">Configure como será calculada a próxima data ao renovar a licença.</p><div class="rule-layout72 '+(write?'':'readonly72')+'">'+(write?form:'')+tableHtml+'</div>';
+ if(write){let f=$('#ruleform72'),h=f.elements.house,sys=f.elements.system;function systems(selected=''){sys.innerHTML=opt('','Todos os sistemas',!selected)+rows('versions').filter(v=>v.house===h.value).map(v=>opt(v.id,v.name,v.id===selected)).join('');sys.value=selected;if(sys.selectedIndex<0)sys.value=''}systems(r.system||'');h.onchange=()=>systems();let toggle=()=>{f.elements.months.disabled=f.elements.term.value==='Manual'};f.elements.term.onchange=toggle;toggle();f.onsubmit=async e=>{e.preventDefault();let b=f.querySelector('[type=submit]');b.disabled=true;try{let d=Object.fromEntries(new FormData(f));await api('licensing-rule',{...d,id:r.id,months:d.months||r.months||6,endMonth:!!d.endMonth,syncBoleto:!!d.syncBoleto});ruleSelected72='';await refresh();await loadLicensing71();toast('Regra salva')}catch(e){err(e)}finally{b.disabled=false}};host.querySelector('[data-newrule72]')?.addEventListener('click',()=>{ruleSelected72='';rules71()})}
+ host.querySelectorAll('[data-edrule72]').forEach(b=>b.onclick=()=>{ruleSelected72=b.dataset.edrule72;rules71()});host.querySelectorAll('[data-delrule72]').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir regra? Os vencimentos cadastrados não serão alterados.'))return;try{await api('licensing-rule',{id:b.dataset.delrule72,action:'delete'});if(ruleSelected72===b.dataset.delrule72)ruleSelected72='';await refresh();await loadLicensing71();toast('Regra excluída')}catch(e){err(e)}})
+}
+const draw71=draw;draw=()=>{if(view==='licensing71'&&!current){licensingPage71();if(!lc71.loading){lc71.loading=true;loadLicensing71().finally(()=>lc71.loading=false)}return}draw71()};
+function eligible71(r){return ['Pendente','Atrasado','Aberto'].includes(r.status)&&!Number(r.paid||0)&&!['sourceKind','source','recurringId','pixPayload','pixTxid','pixIdentified','pixId','pixCode','pixTransactionId','paymentId','transactionId','bankTransaction','bankTransactionId','boletoId','boletoBarcode','barcode','digitableLine','boletoLine','boletoNumber','bankReconciled','reconciled'].some(k=>r[k])&&r.boletoStatus!=='Emitido'&&r.boletoStatus!=='Baixado'}
+function plans71(cid){return ['contracts','monthly'].flatMap(k=>rows(k).filter(p=>!cid||p.client===cid).map(p=>({k,p})))}
+function nextDays71(d,days){let x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+Number(days));return x.toISOString().slice(0,10)}
+function nextFixed71(last,base){let next=addMonth71(last.slice(0,7)+'-01',1);return addMonth71(next.slice(0,7)+'-'+base.slice(8,10),0)}
+function cycleForm71(k,p,action){
+ let all=rows('receivables').filter(r=>r.plan===p.id&&r.client===p.client),currentRows=all.filter(r=>(r.billingCycle||'')===(p.billingCycle||'')).sort((a,b)=>Number(a.cycleIndex||a.planIndex)-Number(b.cycleIndex||b.planIndex)),renew=action==='renew',last=all.map(r=>r.date||'').sort().at(-1),start=renew&&last?(p.billingInterval==='days'?nextDays71(last,p.billingDays||30):nextFixed71(last,p.billingDate||p.date||last)):p.billingDate||p.date||day71(),qty=p.billingQuantity||p.quantity||1;
+ let html='<p class="notice">'+(renew?'As parcelas anteriores serão preservadas.':'A edição não recria parcelas. Marque somente os lançamentos que deseja atualizar.')+'</p><div class="formgrid">'+[F('document','Número do documento'),N('amount','Valor mensal (R$)'),N('quantity','Quantidade contratada'),D('date','Primeiro vencimento'),S('interval','Intervalo',['monthly','days']),N('days','Intervalo em dias'),T('notes','Observações')].map(f=>field(f,{document:p.billingDocument||p.name,amount:p.billingAmount||p.amount,quantity:qty,date:start,interval:p.billingInterval||'monthly',days:p.billingDays||30,notes:p.billingNotes||p.notes})).join('')+'</div><p id="cyclelast71" class="subcard"></p>';
+ if(!renew)html+='<div class="row cyclechecks71"><label class="row"><input type="checkbox" id="cycleall71"> Selecionar elegíveis</label>'+[['applyNumber','Aplicar número'],['applyValue','Aplicar valor'],['applyDates','Aplicar vencimentos']].map(([k,t])=>'<label class="row"><input type="checkbox" name="'+k+'"> '+t+'</label>').join('')+'</div><div class="tablewrap"><table><thead><tr><th></th><th>Número</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr></thead><tbody>'+currentRows.map(r=>'<tr><td><input type="checkbox" data-cycleid71="'+esc(r.id)+'" '+(eligible71(r)?'':'disabled')+'></td><td>'+esc(r.name)+'</td><td>'+date71(r.date)+'</td><td>'+fmt(r.amount)+'</td><td>'+badge(situation(r))+'</td></tr>').join('')+'</tbody></table></div><p class="muted tiny">Pagos, cancelados, parcialmente recebidos, outras origens e cobranças identificadas ficam protegidos.</p>';
+ modal(renew?(all.length?'Renovar mensalidades':'Gerar mensalidades'):'Gerenciar mensalidades',html,async f=>{let selected=[...document.querySelectorAll('[data-cycleid71]:checked')].map(b=>b.dataset.cycleid71);let r=await api('billing-cycle',{...f,kind:k,id:p.id,expected:p.updated,action,selected,applyNumber:!!f.applyNumber,applyValue:!!f.applyValue,applyDates:!!f.applyDates});await refresh();draw();toast(r.count+' lançamento(s) '+(renew?'gerado(s)':'atualizado(s)'))});
+ let form=$('#modalform');form.elements.interval.options[1].text='Mensal (dia fixo)';form.elements.interval.options[2].text='Personalizado em dias';form.elements.interval.options[0].disabled=true;
+ form.querySelector('button[type=submit]').textContent=renew?'Gerar novos boletos':'Salvar alterações';
+ function calc(){let f=form.elements,d=f.date.value,q=Number(f.quantity.value),step=Number(f.days.value),fixed=f.interval.value==='monthly';f.days.disabled=fixed;let exp='';if(d&&Number.isInteger(q)&&q>=1&&q<=120&&(fixed||step>=1&&step<=365)){if(fixed)exp=addMonth71(d,q-1);else{let t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+step*(q-1));exp=t.toISOString().slice(0,10)}}$('#cyclelast71').textContent='Último vencimento: '+date71(exp)+(renew?'':' · '+currentRows.length+' mensalidades existentes')}
+ // Disabled days is omitted by FormData, but backend uses a default.
+ form.oninput=calc;calc();if($('#cycleall71'))$('#cycleall71').onchange=e=>form.querySelectorAll('[data-cycleid71]:not(:disabled)').forEach(x=>x.checked=e.target.checked);
+}
+let finSel71=new Set(),finCid71='',finDetail71=new Set(),finFilters71={q:'',status:'',month:''};
+function clientFin71(c){
+ if(finCid71!==c.id){finCid71=c.id;finSel71.clear();finDetail71.clear();finFilters71={q:'',status:'',month:''}}
+ let rr=rows('receivables').filter(r=>r.client===c.id),active=rr.filter(r=>r.status!=='Cancelado'),total=(a,f)=>a.reduce((s,r)=>s+f(r),0),plans=plans71(c.id),write=perm('finance',true),ts=$('#main .tabs');if(!ts)return;
+ // Only replace finance body, preserving client navigation and existing header.
+ let node=ts.nextElementSibling;while(node&& !node.classList.contains('client-prevnext')){let n=node.nextElementSibling;node.remove();node=n}
+ ts.insertAdjacentHTML('afterend','<section id="clientfin71"><div class="cards">'+metric('Faturado',fmt(total(active,r=>Number(r.amount||0)+Number(r.interest||0)-Number(r.discount||0))),'◫')+metric('Recebido',fmt(total(active,r=>Number(r.paid||0))),'✓')+metric('A vencer',fmt(total(active.filter(r=>r.status!=='Pago'&&r.date>=day71()),saldo)),'◷')+metric('Em atraso',fmt(total(active.filter(r=>r.status!=='Pago'&&r.date<day71()),saldo)),'!')+'</div>'+panel('Contratos e cobranças recorrentes',contractCards72(plans,c.id),perm('clients',true)?btn('+ Novo contrato','new:contracts','primary'):'')
+ +panel('Financeiro do cliente','<div class="filters"><input id="finq71" placeholder="Descrição, número ou tipo" value="'+esc(finFilters71.q)+'"><select id="finstatus71"><option value="">Todas as situações</option>'+['Pendente','Parcial','Pago','Atrasado','Cancelado'].map(t=>'<option '+(finFilters71.status===t?'selected':'')+'>'+t+'</option>').join('')+'</select><input type="month" id="finmonth71" value="'+esc(finFilters71.month)+'">'+button71('Limpar filtros','data-clearfin71')+'</div><div class="row" id="finselect71"></div><div id="fintable71"></div>',(write?btn('+ Novo lançamento','new:receivables','primary'):'')+vbtn('Carnê Pix','carne:'+c.id))+'</section>');
+ let host=$('#clientfin71');
+ function batch(ids,action){let count=ids.length;if(!count)return;if(action==='receive'){let amount=ids.reduce((s,id)=>s+saldo(by('receivables',id)),0);modal('Receber selecionados','<p>'+count+' lançamento(s) · Total: <b>'+fmt(amount)+'</b></p>'+field(S('method','Forma de pagamento',rows('paymentmethods').filter(m=>m.status==='Ativo').map(m=>m.name)),{})+field(R('account','Conta bancária (opcional)','bankaccounts'),{}),async f=>{await api('billing-action',{client:c.id,ids,action,...f});finSel71.clear();await refresh();draw();toast('Recebimentos registrados')});return}if(!confirm(action==='delete'?'Excluir lançamento avulso?':'Cancelar lançamento?'))return;api('billing-action',{client:c.id,ids,action}).then(async()=>{ids.forEach(id=>finSel71.delete(id));await refresh();draw();toast('Operação concluída')}).catch(err)}
+ function update(){
+ let list=rr.filter(r=>(!finFilters71.q||norm([r.name,r.description,r.group].join(' ')).includes(norm(finFilters71.q)))&&(!finFilters71.status||situation(r)===finFilters71.status||r.status===finFilters71.status)&&(!finFilters71.month||r.date?.startsWith(finFilters71.month))).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+ let allowed=r=>!['Pago','Cancelado'].includes(r.status)&&saldo(r)>0;
+ let selected=list.filter(r=>finSel71.has(r.id)&&allowed(r));$('#finselect71').innerHTML='<span>'+selected.length+' selecionado(s) · Saldo: '+fmt(total(selected,saldo))+'</span>'+(write?button71('Receber selecionados','data-batch71','',selected.length?'primary':''): '')+button71('Limpar seleção','data-clearselect71');
+ if(write){let b=host.querySelector('[data-batch71]');b.disabled=!selected.length;b.onclick=()=>batch(selected.map(r=>r.id),'receive')}host.querySelector('[data-clearselect71]').onclick=()=>{finSel71.clear();update()};
+ $('#fintable71').innerHTML='<div class="tablewrap"><table><thead><tr><th>'+(write?'<input type="checkbox" id="finall71" '+(list.some(allowed)&&list.filter(allowed).every(r=>finSel71.has(r.id))?'checked':'')+'>':'')+'</th><th>Número / lançamento</th><th>Vencimento</th><th>Total</th><th>Saldo</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+list.map(r=>'<tr><td>'+(write&&allowed(r)?'<input type="checkbox" data-finid71="'+esc(r.id)+'" '+(finSel71.has(r.id)?'checked':'')+'>':'')+'</td><td><b>'+esc(r.name)+'</b><br><small>'+esc(r.description||r.group)+'</small></td><td>'+date71(r.date)+'</td><td>'+fmt(Number(r.amount||0)+Number(r.interest||0)-Number(r.discount||0))+'<br><small>Pago: '+fmt(r.paid)+'</small></td><td>'+fmt(r.status==='Pago'||r.status==='Cancelado'?0:saldo(r))+'</td><td>'+badge(situation(r))+'</td><td>'+button71('Detalhes','data-findetail71',r.id)+(write&&allowed(r)?btn('Receber','settle:receivables:'+r.id):'')+(write&&eligible71(r)?button71('Cancelar','data-fincancel71',r.id):'')+(write&&user.role==='Administrador'&&eligible71(r)&&!r.plan&&!r.seriesId&&!r.contract?button71('Excluir','data-findelete71',r.id):'')+'</td></tr>'+(finDetail71.has(r.id)?'<tr><td colspan="7"><div class="details">'+[['Valor original',fmt(r.amount)],['Juros',fmt(r.interest)],['Desconto',fmt(r.discount)],['Recebido',fmt(r.paid)],['Pagamento',r.method||'—']].map(([k,v])=>'<div class="detail"><small>'+esc(k)+'</small>'+esc(v)+'</div>').join('')+'</div>'+(write&&eligible71(r)?btn('Editar lançamento','edit:receivables:'+r.id):'')+'</td></tr>':'')).join('')+'</tbody></table></div>'+(!list.length?'<p class="empty">Nenhum lançamento.</p>':'');
+ host.querySelectorAll('[data-finid71]').forEach(b=>b.onchange=()=>{if(b.checked)finSel71.add(b.dataset.finid71);else finSel71.delete(b.dataset.finid71);update()});if($('#finall71'))$('#finall71').onchange=e=>{list.filter(allowed).forEach(r=>e.target.checked?finSel71.add(r.id):finSel71.delete(r.id));update()};
+ host.querySelectorAll('[data-findetail71]').forEach(b=>b.onclick=()=>{let id=b.dataset.findetail71;finDetail71.has(id)?finDetail71.delete(id):finDetail71.add(id);update()});host.querySelectorAll('[data-fincancel71]').forEach(b=>b.onclick=()=>batch([b.dataset.fincancel71],'cancel'));host.querySelectorAll('[data-findelete71]').forEach(b=>b.onclick=()=>batch([b.dataset.findelete71],'delete'));bind()
+ }
+ $('#finq71').oninput=e=>{finFilters71.q=e.target.value;update()};$('#finstatus71').onchange=e=>{finFilters71.status=e.target.value;update()};$('#finmonth71').onchange=e=>{finFilters71.month=e.target.value;update()};host.querySelector('[data-clearfin71]').onclick=()=>{finFilters71={q:'',status:'',month:''};clientFin71(c)};
+ for(let [attr,action] of [['manage','manage'],['renew','renew']])host.querySelectorAll('[data-'+attr+'71]').forEach(b=>b.onclick=()=>{let [k,id]=b.dataset[attr+'71'].split(':');cycleForm71(k,by(k,id),action)});update();
+}
+const cp71=clientPage;clientPage=()=>{if(tab==='Contratos')tab='Financeiro';cp71();if(current&&tab==='Financeiro'){if(perm('finance'))clientFin71(by('clients',current));else limitedFinance72(by('clients',current))}};
+
+/* 0.6.13: a single picker for explicit systems and legacy installations on terminals. */
+function cnpjScope75(r,kind){
+ if(!r)return '';
+ if(kind==='cnpjlicenses')return by('versions',r.system)?.licenseScope==='CNPJ'?r.id:'';
+ let m=kind==='systems'?by('machines',r.machine):r;if(m?.client!==r.client)m=null;
+ let version=kind==='systems'?r.version:r.versionId,house=r.house||by('versions',version)?.house||m?.house||'';
+ if(kind==='systems'&&!version&&m?.versionId&&(!m.house||m.house===house)&&by('versions',m.versionId)?.house===house)version=m.versionId;
+ let v=by('versions',version);if(v?.licenseScope!=='CNPJ'||v.house!==house)return '';
+ let doc=String(by('clients',r.client)?.cnpj||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ return 'c:'+house+':'+version+':'+(doc.length===14?doc:'cliente-'+r.client);
+}
+function contractLinks73(cid,keepMachine=''){
+ if(!cid)return [];
+ const machines=rows('machines').filter(m=>m.client===cid),systems=rows('systems').filter(s=>s.client===cid);
+ const vname=id=>by('versions',id)?.name||'',hname=id=>by('houses',id)?.name||'';
+ const terminal=m=>m?.terminal||m?.name||'';
+ const mapping=(s,m)=>{let version=s?.version||'',house=s?.house||by('versions',version)?.house||m?.house||'';if(!version&&(!m?.house||!house||m.house===house))version=m?.versionId||'';return {version,house}};
+ const label=(s,m)=>{let {version,house}=mapping(s,m);return [hname(house),vname(version)||s?.name||s?.build||m?.version,terminal(m)].filter(Boolean).join(' · ')||'Sistema sem identificação'};
+ const explicit=systems.map(s=>({key:'s:'+s.id,kind:'systems',id:s.id,label:label(s,machines.find(m=>m.id===s.machine)),installed:true}));
+ const fallback=machines.filter(m=>{
+  if((Array.isArray(keepMachine)?keepMachine:[keepMachine]).includes(m.id))return true;
+  let mh=mapping(null,m);
+  return !systems.some(s=>{if(s.machine!==m.id)return false;let sh=mapping(s,m);return (!mh.house||mh.house===sh.house)&&(!mh.version||mh.version===sh.version)});
+ }).map(m=>{let installed=!!(m.house||m.versionId||m.version||m.license||m.expiry);return {key:'m:'+m.id,kind:'machines',id:m.id,label:installed?label(null,m)+' (terminal)':(terminal(m)||'Terminal sem identificação')+' (sem sistema cadastrado)',installed}});
+ const doc=String(by('clients',cid)?.cnpj||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ const central=rows('cnpjlicenses').filter(x=>doc.length===14&&x.cnpj===doc&&cnpjScope75(x,'cnpjlicenses')).map(x=>({key:'l:'+x.id,kind:'cnpjlicenses',id:x.id,label:[hname(x.house),vname(x.system)||x.name].filter(Boolean).join(' · '),installed:true}));
+ return [...central,...explicit,...fallback].map(x=>{let scope=cnpjScope75(by(x.kind,x.id),x.kind);return scope?{...x,scope,label:x.label+' · licença por CNPJ'}:x}).sort((a,b)=>Number(b.installed)-Number(a.installed)||Number(b.kind==='cnpjlicenses')-Number(a.kind==='cnpjlicenses')||a.label.localeCompare(b.label,'pt-BR'));
+}
+function contractKeys74(p){return Array.isArray(p.links)?p.links:[p.system?'s:'+p.system:'',p.machine?'m:'+p.machine:''].filter(Boolean)}
+function contractLinkLabel73(p){let keys=contractKeys74(p),links=contractLinks73(p.client,keys.filter(x=>x.startsWith('m:')).map(x=>x.slice(2)));return keys.map(k=>links.find(x=>x.key===k)?.label||'Vínculo indisponível').join(' / ')}
+function contractScopes74(p){let scopes=new Set(contractKeys74(p));for(let key of [...scopes])if(key.startsWith('m:')){let m=by('machines',key.slice(2));if(m&&m.client===p.client)for(let s of rows('systems'))if(s.client===p.client&&s.machine===m.id&&(!m.house||!s.house||m.house===s.house)&&(!m.versionId||!s.version||m.versionId===s.version))scopes.add('s:'+s.id)}for(let key of [...scopes]){let kind=key.startsWith('l:')?'cnpjlicenses':key.startsWith('s:')?'systems':'machines',scope=cnpjScope75(by(kind,key.slice(2)),kind);if(scope)scopes.add(scope)}return scopes}
+const edit71=edit;edit=(k,id)=>{
+ edit71(k,id);if(!['contracts','monthly'].includes(k))return;
+ let f=$('#modalform'),c=f?.elements.client,m=f?.elements.machine,s=f?.elements.system;if(!c||!m||!s)return;
+ let original=id?by(k,id)||{}:{},label=s.closest('label'),oldMachine=m.closest('label');
+ let wrap=document.createElement('div');wrap.className='wide contract-links74';
+ wrap.innerHTML='<strong>Sistemas e terminais vinculados</strong><p class="tiny muted">Selecione todos os sistemas cobertos pelo contrato. A cobrança será única, no valor total informado abaixo.</p><input id="contractSearch74" type="search" placeholder="Buscar software house, sistema ou terminal" aria-label="Buscar sistemas do cliente"><div class="contract-linktoolbar74"><span id="contractCount74"></span><button type="button" id="contractAll74">Selecionar sistemas</button><button type="button" id="contractClear74">Limpar</button></div><div id="contractList74" class="contract-linklist74"></div><small class="muted" id="contractLinkHint74"></small>';
+ label.replaceWith(wrap);oldMachine.remove();
+ let h=document.createElement('input');h.type='hidden';h.name='links';f.append(h);
+ let search=$('#contractSearch74'),host=$('#contractList74'),hint=$('#contractLinkHint74'),all=$('#contractAll74'),clear=$('#contractClear74'),choices=[],selected=new Set(),previousClient=c.value;
+ function sync(){h.value=JSON.stringify([...selected]);$('#contractCount74').textContent=selected.size+' selecionado(s)';clear.disabled=!selected.size}
+ function overlaps(key){let scope=contractScopes74({client:c.value,links:[key]});return [...selected].some(x=>x!==key&&[...contractScopes74({client:c.value,links:[x]})].some(y=>scope.has(y)))}
+ function render(){
+  let found=choices.filter(x=>norm(x.label).includes(norm(search.value)));
+  host.innerHTML=found.map(x=>'<label class="contract-linkitem74"><input type="checkbox" data-link74="'+esc(x.key)+'" '+(selected.has(x.key)?'checked':'')+' '+(!selected.has(x.key)&&overlaps(x.key)?'disabled':'')+'><span>'+esc(x.label)+'</span></label>').join('')||'<p class="muted tiny">Nenhum resultado.</p>';
+  host.querySelectorAll('input').forEach(b=>b.onchange=()=>{if(b.checked)selected.add(b.dataset.link74);else selected.delete(b.dataset.link74);render()});
+  all.disabled=!found.some(x=>x.installed&&!selected.has(x.key)&&!overlaps(x.key));sync();
+ }
+ function update(first=false){
+  if(first)selected=new Set(contractKeys74(original));else if(c.value!==previousClient)selected.clear();
+  choices=contractLinks73(c.value,[...selected].filter(x=>x.startsWith('m:')).map(x=>x.slice(2)));
+  const groups=new Map();for(let x of choices)if(x.scope){if(!groups.has(x.scope))groups.set(x.scope,[]);groups.get(x.scope).push(x)}
+  choices=choices.filter(x=>!x.scope||selected.has(x.key)||(!groups.get(x.scope).some(y=>selected.has(y.key))&&groups.get(x.scope)[0]===x)).map(x=>x.scope?{...x,label:x.label+' · cobre todas as instalações deste CNPJ'}:x);
+
+  // Keep missing legacy IDs visible; operator may remove explicitly, server validates ownership.
+  if(first)for(let key of selected)if(!choices.some(x=>x.key===key))choices.push({key,label:'Vínculo indisponível — remova ou corrija o cadastro',installed:false});
+  let installed=choices.filter(x=>x.installed);
+  if(!id&&selected.size===0&&installed.length===1)selected.add(installed[0].key);
+  hint.textContent=!c.value?'Selecione um cliente para consultar os sistemas.':!installed.length?'Nenhum sistema identificado. Confira as guias Sistemas e Máquinas do cliente.':'';
+  previousClient=c.value;search.value='';render();
+ }
+ c.addEventListener('change',()=>update());search.oninput=render;all.onclick=()=>{for(let x of choices.filter(x=>x.installed&&norm(x.label).includes(norm(search.value))))if(!overlaps(x.key))selected.add(x.key);render()};clear.onclick=()=>{selected.clear();render()};update(true);
+};
+
+
+/* 0.6.12: um único ponto de criação e consulta de contratos, inclusive os planos legados. */
+schemas.contracts.title='Contratos';schemas.monthly.title='Contratos legados';schemas.contracts.fields.find(f=>f.key==='contractType').label='Tipo de contrato';
+for(let [,items] of menus)for(let item of items)if(item[0]==='contracts')item[1]='Contratos';
+function contractCards72(plans,cid){
+ if(!plans.length)return '<p class="empty">Nenhum contrato cadastrado.</p>';
+ let finance=perm('finance'),write=perm('finance',true);
+ return plans.map(({k,p})=>{
+  let rr=finance?rows('receivables').filter(r=>r.client===cid&&r.plan===p.id):[],recurring=k==='monthly'||Number(p.billingAmount||p.amount||0)>0&&Number(p.billingQuantity||p.quantity||0)>0||rr.length>0;
+  let editAllowed=k==='contracts'?perm('clients',true):write;
+  let billingAllowed=write&&editAllowed&&recurring&&p.status==='Ativo';
+  let scopes=contractScopes74(p);let conflict=p.status==='Ativo'&&plans.some(x=>x.p.id!==p.id&&x.p.status==='Ativo'&&((norm(x.p.name).trim()&&norm(x.p.name).trim()===norm(p.name).trim())||(p.method==='Boleto'&&x.p.method==='Boleto'&&[...contractScopes74(x.p)].some(v=>scopes.has(v)))));
+  let link=contractLinkLabel73(p);
+  return '<div class="listitem contractrow72"><div><b>'+esc(p.name||'Contrato')+'</b> '+badge(p.status)+'<p class="tiny muted">'+esc(k==='monthly'||p.contractType==='Mensalidade'?'Assinatura mensal':p.contractType||'Contrato')+(finance&&recurring?' · '+fmt(p.billingAmount||p.amount)+' · '+esc(p.billingQuantity||p.quantity||0)+' parcelas':'')+(link?' · '+contractKeys74(p).length+' vínculo(s): '+esc(link):'')+'</p>'+(conflict?'<small class="muted">Possível duplicidade: confira o vínculo antes de renovar.</small>':'')+'</div><div class="actions">'+(editAllowed?btn('Editar contrato','edit:'+k+':'+p.id):'')+(billingAllowed&&rr.length?button71('Gerenciar mensalidades','data-manage71',k+':'+p.id):'')+(billingAllowed?button71(rr.length?'Renovar mensalidades':'Gerar mensalidades','data-renew71',k+':'+p.id,'primary'):'')+(finance&&rr.length?vbtn('Carnê Pix','carne:'+cid+':'+p.id):'')+'</div></div>'
+ }).join('')
+}
+function limitedFinance72(c){let ts=$('#main .tabs');if(!ts)return;let el=ts.nextElementSibling;while(el&&!el.classList.contains('client-prevnext')){let n=el.nextElementSibling;el.remove();el=n}ts.insertAdjacentHTML('afterend',panel('Contratos',contractCards72(plans71(c.id).filter(x=>x.k==='contracts'),c.id),perm('clients',true)?btn('+ Novo contrato','new:contracts','primary'):'')+'<p class="muted">Lançamentos, recebimentos e valores requerem acesso ao financeiro.</p>');bind()}
+function contractsIndex72(){
+ let list=plans71(),host=$('#main');host.innerHTML=head('Contratos','Consulta geral · gerencie cada contrato no financeiro do cliente')+panel('Contratos cadastrados','<div class="filters"><input id="contractsearch72" placeholder="Pesquisar cliente, contrato ou sistema"></div><div id="contractlist72"></div>');
+ const update=()=>{let q=norm($('#contractsearch72').value),arr=list.filter(({k,p})=>!q||norm([name('clients',p.client),p.name,p.contractType,contractLinkLabel73(p)].join(' ')).includes(q));
+ $('#contractlist72').innerHTML='<div class="tablewrap"><table><thead><tr><th>Cliente</th><th>Contrato</th><th>Sistemas / terminais</th><th>Tipo</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+arr.map(({k,p})=>'<tr><td>'+esc(name('clients',p.client))+'</td><td>'+esc(p.name)+'</td><td>'+esc(contractLinkLabel73(p)||'Sem vínculo')+'</td><td>'+esc(k==='monthly'||p.contractType==='Mensalidade'?'Assinatura mensal':p.contractType||'Contrato')+'</td><td>'+badge(p.status)+'</td><td>'+button71('Abrir financeiro','data-openfin72',p.client)+'</td></tr>').join('')+'</tbody></table></div>'+(!arr.length?'<p class="empty">Nenhum contrato cadastrado.</p>':'');host.querySelectorAll('[data-openfin72]').forEach(b=>b.onclick=()=>{openClient(b.dataset.openfin72);tab='Financeiro';clientPage();rememberTab()})};$('#contractsearch72').oninput=update;update()
+}
+const edit72=edit;edit=(k,id)=>{edit72(k==='monthly'&&!id?'contracts':k,id);if(k==='contracts'||(k==='monthly'&&!id)){let t=$('#modalform')?.elements.contractType;if(t)for(let o of t.options)if(o.value==='Mensalidade')o.text='Assinatura mensal';let hint=$('#modalform')?.querySelector('.form-section h3');if(hint&& !id)hint.closest('.form-section')?.insertAdjacentHTML('beforebegin','<p class="muted tiny">O contrato define o serviço e a cobrança. As mensalidades são os lançamentos gerados a partir dele.</p>')}};
+addBilling40=()=>{}; // ações já existem na guia Financeiro; não inserir outro botão de mensalidades.
+const draw72=draw;draw=()=>{if(!current&&['contracts','monthly'].includes(view))return contractsIndex72();draw72()};
+const go72=go;go=k=>go72(k==='monthly'?'contracts':k);
+
+/* 0.6.15: configuração no cadastro da software house e numeração do contrato. */
+const edit75=edit;edit=(k,id)=>{
+ edit75(k,id);let f=$('#modalform');if(!f)return;
+ if(k==='contracts'||(k==='monthly'&&!id)){
+  let n=f.elements.name;if(n){n.readOnly=true;n.required=false;if(!id){n.value='';n.placeholder='Gerado automaticamente ao salvar'}let label=n.closest('label');if(label?.firstChild?.nodeType===3)label.firstChild.textContent='Número do contrato'}
+ }
+ if(k==='versions'&&f.elements.licenseScope&&!f.elements.licenseScope.value)f.elements.licenseScope.value='Terminal';
+ if(k==='houses'){
+  const list=rows('versions').filter(v=>v.house===id),write=can('houses',true),section=document.createElement('section');section.className='form-section';
+  section.innerHTML='<h3>Sistemas e licenciamento</h3><p class="tiny muted">Defina se cada sistema possui uma licença por terminal ou uma licença compartilhada pelo CNPJ.</p>'+ (list.length?'<div class="house-scope75">'+list.map(v=>'<label><span>'+esc(v.name)+'</span><select data-scope75="'+esc(v.id)+'" '+(!write?'disabled':'')+'><option value="Terminal" '+(v.licenseScope!=='CNPJ'?'selected':'')+'>Por terminal</option><option value="CNPJ" '+(v.licenseScope==='CNPJ'?'selected':'')+'>Por CNPJ</option></select></label>').join('')+'</div>':'<p class="muted">Nenhum sistema cadastrado. Cadastre os sistemas em Tipos de versão após salvar a software house.</p>');
+  f.querySelector('.modalbody').append(section);
+  if(write&&list.length){let h=document.createElement('input');h.type='hidden';h.name='licenseScopes';f.append(h);function update(){h.value=JSON.stringify(Object.fromEntries([...section.querySelectorAll('[data-scope75]')].map(el=>[el.dataset.scope75,el.value])))}section.querySelectorAll('select').forEach(el=>el.onchange=update);update()}
+ }
+};
+const value75=value;value=(k,r,key)=>k==='versions'&&key==='licenseScope'?esc(r.licenseScope==='CNPJ'?'Por CNPJ':'Por terminal'):value75(k,r,key);
+
+/* 0.6.16: licença única por CNPJ, na ficha do cliente. */
+function doc76(c){return String(c?.cnpj||'').toUpperCase().replace(/[^A-Z0-9]/g,'')}
+function licenseId76(c,v){return doc76(c).length===14&&v?.licenseScope==='CNPJ'?'c:'+v.house+':'+v.id+':'+doc76(c):''}
+function legacy76(id){if(!id)return {key:'',expiry:'',conflict:false,count:0};let records=['systems','machines'].flatMap(k=>rows(k).filter(r=>cnpjScope75(r,k)===id));let keys=[...new Set(records.map(x=>x.license).filter(Boolean))],dates=[...new Set(records.map(x=>x.expiry).filter(Boolean))].sort();return {key:keys.length===1?keys[0]:'',expiry:dates.length===1?dates[0]:'',earliest:dates[0]||'',conflict:keys.length>1||dates.length>1,count:records.length}}
+function clientCnpjOptions76(c){let doc=doc76(c);if(doc.length!==14)return [];return rows('versions').filter(v=>v.licenseScope==='CNPJ'&&(by('cnpjlicenses',licenseId76(c,v))||legacy76(licenseId76(c,v)).count))}
+function editCnpj76(cid,vid=''){
+ let c=by('clients',cid);if(doc76(c).length!==14)return toast('Cadastre o CNPJ do cliente antes de cadastrar a licença.');
+ let versions=rows('versions').filter(v=>v.licenseScope==='CNPJ');if(!versions.length)return toast('Configure primeiro um sistema por CNPJ na software house.');
+ modal('Licença por CNPJ','<p><b>'+esc(c.name)+'</b> · '+esc(c.cnpj)+'</p><label>Sistema<select name="system" required><option value="">Selecione</option>'+versions.map(v=>'<option value="'+esc(v.id)+'" '+(v.id===vid?'selected':'')+'>'+esc(name('houses',v.house)+' · '+v.name)+'</option>').join('')+'</select></label><label>Chave de licença<textarea name="key" required></textarea></label><label>Vencimento<input name="expiry" type="date" required></label><div id="cnpjWarn76"></div>',can('clients',true)?async f=>{let old=by('cnpjlicenses',licenseId76(c,by('versions',f.system)));await api('cnpj-license',{client:cid,system:f.system,key:f.key,expiry:f.expiry,expected:old?.updated||null,confirmGroup:!!f.confirmGroup});await refresh();clientPage();toast('Licença CNPJ salva')}:null);
+ let f=$('#modalform');function load(){let id=licenseId76(c,by('versions',f.elements.system.value)),old=by('cnpjlicenses',id),legacy=legacy76(id);f.elements.key.value=old?.license||legacy.key||'';f.elements.expiry.value=old?.expiry||legacy.expiry||'';$('#cnpjWarn76').innerHTML=old?'<p class="muted tiny">A licença é compartilhada por todas as instalações do sistema neste CNPJ.</p>':legacy.conflict?'<label class="row"><input type="checkbox" name="confirmGroup" required> Confirmo a centralização de chaves ou vencimentos divergentes dos cadastros antigos.</label>':'<p class="muted tiny">Cadastre uma única vez. Não é necessário criar um terminal.</p>'}f.elements.system.onchange=load;load();
+}
+const cp76=clientPage;clientPage=()=>{
+ cp76();if(!current||tab!=='Sistemas')return;let c=by('clients',current),tabs=$('#main .tabs');if(!c||!tabs)return;
+ let list=clientCnpjOptions76(c),valid=doc76(c).length===14;
+ let body=!valid?'<p class="muted">Preencha o CNPJ do cliente para cadastrar licenças compartilhadas.</p>':list.length?list.map(v=>{let id=licenseId76(c,v),r=by('cnpjlicenses',id),legacy=legacy76(id),expiry=r?.expiry||legacy.expiry;return '<div class="listitem"><div><b>'+esc(name('houses',v.house)+' · '+v.name)+'</b> '+badge('Por CNPJ')+'<p class="tiny muted">'+(expiry?'Vencimento: '+date71(expiry):'Vencimento não cadastrado')+' · '+(r?'Chave centralizada':legacy.conflict?'Dados antigos divergentes':'Pendente de centralização')+'</p></div>'+(can('clients',true)?'<button type="button" data-cnpj76="'+esc(v.id)+'">'+(r?'Editar licença':'Cadastrar / centralizar')+'</button>':'')+'</div>'}).join(''):'<p class="muted">Nenhuma licença por CNPJ cadastrada.</p>';
+ tabs.insertAdjacentHTML('afterend',panel('Licenças por CNPJ',body,can('clients',true)&&valid?'<button type="button" class="primary" id="newCnpj76">+ Licença CNPJ</button>':''));
+ if($('#newCnpj76'))$('#newCnpj76').onclick=()=>editCnpj76(c.id);document.querySelectorAll('[data-cnpj76]').forEach(b=>b.onclick=()=>editCnpj76(c.id,b.dataset.cnpj76));
+};
+/* 0.6.17: consulta da licença única diretamente na ficha de instalação. */
+function sharedLicense77(k,r){
+ let scope=cnpjScope75(r,k);
+ // A terminal without its own registered version may have the system in its linked system record.
+ if(!scope&&k==='machines'&&!r.versionId&&r.id){
+  let linked=rows('systems').filter(s=>s.machine===r.id&&s.client===r.client&&(!r.house||!s.house||s.house===r.house));
+  let candidates=[...new Set(linked.map(s=>cnpjScope75(s,'systems')))];
+  if(candidates.length===1&&candidates[0])scope=candidates[0];
+ }
+ if(!scope)return null;
+ let central=by('cnpjlicenses',scope);
+ return {scope,registered:!!central,license:central?.license||'',expiry:central?.expiry||''};
+}
+// Read-only inputs remain selectable/copyable, but have no name and cannot be posted.
+function licenseFields77(inputs,shared,draft){
+ for(let field of ['license','expiry']){
+  let input=inputs[field];if(!input)continue;
+  if(shared){
+   if(!input.readOnly)draft[field]=input.value;
+   input.readOnly=true;input.disabled=false;input.removeAttribute('name');input.value=shared[field];
+   input.placeholder=field==='license'&&!shared.registered?'Chave não cadastrada no cliente':'';
+   input.setAttribute('aria-readonly','true');input.classList.add('shared-license77');
+  }else{
+   if(input.readOnly)input.value=draft[field]??'';
+   input.readOnly=false;input.disabled=false;input.name=field;input.placeholder='';
+   input.removeAttribute('aria-readonly');input.classList.remove('shared-license77');
+  }
+ }
+}
+const edit76=edit;edit=(k,id)=>{
+ edit76(k,id);if(!['machines','systems'].includes(k))return;let f=$('#modalform');if(!f)return;
+ const inputs={license:f.elements.license,expiry:f.elements.expiry},draft={};
+ function update(){
+  let v=Object.fromEntries(new FormData(f)),old=id?by(k,id)||{}:{},shared=sharedLicense77(k,{...old,...v});
+  licenseFields77(inputs,shared,draft);
+  let msg=$('#scopeHint76');if(!msg){msg=document.createElement('p');msg.id='scopeHint76';msg.className='notice';let host=inputs.license?.closest('.form-section');if(host)host.prepend(msg);else inputs.license?.closest('label')?.before(msg)}
+  msg.hidden=!shared;msg.style.display=shared?'':'none';
+  msg.textContent=shared?(shared.registered?'Licença por CNPJ · somente consulta. Para alterar, acesse Sistemas na ficha do cliente.':'Licença por CNPJ ainda não cadastrada. Acesse Sistemas na ficha do cliente.'):'';
+ }
+ f.addEventListener('change',update);update();
+};
+const terminal76=terminal;terminal=m=>{let shared=sharedLicense77('machines',m);if(!shared)return terminal76(m);return terminal76({...m,expiry:shared.expiry||'Licença por CNPJ pendente'}).replace('Licença <b>','Licença CNPJ <b>')};
+const value76=value;value=(k,r,key)=>{if(['systems','machines'].includes(k)&&['license','expiry'].includes(key)){let shared=sharedLicense77(k,r);if(shared){return key==='expiry'?esc(shared.expiry||'Pendente · CNPJ'):esc(shared.license||'Não cadastrada · CNPJ')}}return value76(k,r,key)};
+function licenseExpiries76(){
+ let scopes=new Map(),out=[],central=rows('cnpjlicenses').filter(r=>cnpjScope75(r,'cnpjlicenses'));
+ for(let r of central)scopes.set(r.id,r.expiry);
+ for(let k of ['machines','systems'])for(let r of rows(k)){let scope=cnpjScope75(r,k);if(scope){if(!scopes.has(scope))scopes.set(scope,legacy76(scope).earliest)}else if(k==='machines'&&r.expiry)out.push({expiry:r.expiry})}
+ return [...out,...[...scopes.values()].map(expiry=>({expiry}))];
+}

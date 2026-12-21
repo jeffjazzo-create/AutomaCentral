@@ -1,0 +1,8 @@
+# AutomaCentral 0.6.10
+- Ao gerar OS de um atendimento aberto, o atendimento torna-se Finalizado em OS, com vínculo, data/hora e operador. Não significa OS concluída. O SLA de atendimento deixa de contar e a continuidade ocorre na OS. Conversões preexistentes ainda abertas, com vínculo válido nas duas direções, são normalizadas no primeiro acesso; não é inventada uma data de fechamento histórica.
+- Novos RMAs recebem protocolo RMA-000001 (sequencial) e referência REF-RMA-000001, ambos imutáveis; registros antigos mantêm o código. Campo opcional para protocolo do fornecedor.
+- Clientes: busca por razão social/nome fantasia, CNPJ com ou sem máscara, software house e sistema cadastrado, situação; exporta a consulta filtrada.
+- Visão geral: SLA de atendimentos vencidos (novo cartão); painel Carteira instalada substitui a contagem anterior. Relatório por software house e sistema, detalha clientes e terminais. Cada cliente/terminal contado uma vez por grupo. O mesmo cliente/terminal pode usar vários sistemas; subtotais não são somáveis. Clientes sem sistema definido são indicados. O catálogo de tipos de versão existente funciona como cadastro de sistemas para o relatório; não foi criado cadastro duplicado. Sistemas sem terminal contam somente cliente.
+- Testes automatizados de API, transformação, RMA, deduplicação e sintaxe JS/Python em banco temporário. A renderização completa do navegador e execução do setup Windows ainda precisam de homologação; o Chromium disponível no ambiente de testes não possuía o binário.
+- Agent, APK e licenciador não foram alterados. Mantém a distribuição do Agent bootstrap e pacote assinado anterior, sem nova chave.
+- Recomenda-se backup prévio; instalar sobre a mesma pasta anterior (dados preservados).
