@@ -391,6 +391,18 @@ class Handler(BaseHTTPRequestHandler):
    with db() as c:run=get(c,'fieldruns',r['client'])
    if not run or (not access.admin(a) and run.get('technician')!=a.get('employee')):raise PermissionError('Foto de checklist não atribuído')
    return self.reply(cipher().decrypt((FILES/rid).read_bytes()),typ='image/jpeg')
+  if p=='/api/os-equipment-labels':
+   self.allow(a,'support')
+   oid=q.get('id',[''])[0]
+   with db() as c:
+    order=get(c,'os',oid);client=get(c,'clients',order.get('client')) if order else None
+   if not order:raise ValueError('OS não encontrada')
+   base=q.get('base',[''])[0];url=urlparse(base)
+   if len(base)>200 or url.scheme not in ('http','https') or not url.hostname or url.username or url.password or url.path not in ('','/') or url.query or url.fragment:raise ValueError('Informe o endereço HTTP/HTTPS da Central, sem caminho')
+   link=url.scheme+'://'+url.netloc+'/?os='+quote(oid,safe='')
+   copies=json.loads(q.get('copies',['[]'])[0])
+   size=q.get('size',['60x40'])[0]
+   return self.reply(labels.os_equipment_pdf(order,client or {},copies,link,size),typ='application/pdf',headers={'Content-Disposition':'inline; filename=etiquetas-os.pdf'})
   if p in ('/api/stock-barcode','/api/stock-qr','/api/stock-label'):
    self.allow(a,'stock');lid=q.get('id',[''])[0]
    with db() as c:
@@ -1100,7 +1112,9 @@ class Handler(BaseHTTPRequestHandler):
     if not r or r.get('status')=='Cancelado':raise ValueError('Pedido inválido')
     if r.get('sale'):return self.reply(get(c,'sales',r['sale']))
     if not r.get('itemRows'):raise ValueError('Cadastre os itens antes de converter')
-    num=ops64.next_number(c,records,'sales','VD');sale=save(c,'sales',commerce.items(c,get,{'name':num,'number':num,'client':r['client'],'itemRows':r['itemRows'],'status':'Pendente','date':commerce.today(),'order':r['id']}));r.update(sale=sale['id'],status='Convertido');save(c,'orders',r);audit(c,a,'converter pedido','orders',r)
+    selected_warehouses={wh.location(get(c,'stocklots',x.get('lot')) or {}) for x in r['itemRows'] if x.get('lot')}
+    warehouse=next(iter(selected_warehouses)) if len(selected_warehouses)==1 else wh.MAIN
+    num=ops64.next_number(c,records,'sales','VD');sale=save(c,'sales',commerce.items(c,get,{'name':num,'number':num,'client':r['client'],'itemRows':r['itemRows'],'saleDiscount':r.get('saleDiscount',0),'notes':r.get('notes',''),'warehouse':warehouse,'status':'Pendente','date':commerce.today(),'order':r['id']}));r.update(sale=sale['id'],status='Convertido');save(c,'orders',r);audit(c,a,'converter pedido','orders',r)
    return self.reply(sale)
   if p=='/api/post-document':
    k=d['kind']
@@ -1646,7 +1660,16 @@ class Handler(BaseHTTPRequestHandler):
     if k=='os':
      row['number']=(old or {}).get('number') or ops64.next_number(c,records,'os','OS')
      if not (old or {}).get('name'):row['name']=row['number']
-    if k=='os':row=os_tools.normalize(row,old,get(c,'company','company') or {},lambda kind,id:get(c,kind,id))
+    if k=='os':
+     for line in row.get('itemRows') or []:
+      if not isinstance(line,dict):raise ValueError('Item inválido')
+      serial=str(line.get('serial','')).strip()
+      prod=get(c,'products',line.get('product')) if line.get('product') else None
+      if serial and prod and prod.get('serialControl')=='Sim' and not line.get('lot'):
+       matches=[x for x in records(c,'stocklots') if x.get('product')==prod['id'] and str(x.get('serial','')).casefold()==serial.casefold()]
+       if len(matches)!=1:raise ValueError('Série não localizada no estoque: '+serial)
+       line['lot']=matches[0]['id']
+     row=os_tools.normalize(row,old,get(c,'company','company') or {},lambda kind,id:get(c,kind,id))
     if k=='fees':row['amount']=str(os_tools.cash(row.get('amount')))
     if k=='tags':
      n=str(row.get('name','')).strip()[:60]

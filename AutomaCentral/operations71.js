@@ -278,3 +278,48 @@ function licenseExpiries76(){
  for(let k of ['machines','systems'])for(let r of rows(k)){let scope=cnpjScope75(r,k);if(scope){if(!scopes.has(scope))scopes.set(scope,legacy76(scope).earliest)}else if(k==='machines'&&r.expiry)out.push({expiry:r.expiry})}
  return [...out,...[...scopes.values()].map(expiry=>({expiry}))];
 }
+
+// 0.6.21: venda comercial independente da frente de caixa, com o mesmo livro de vendas.
+schemas.salesdesk={title:'Vendas',area:'commercial',fields:[],cols:[]};
+const group81=menus.find(g=>g[0]==='COMERCIAL')[1];
+group81.splice(group81.findIndex(x=>x[0]==='sales'),0,['salesdesk','Vendas','▤']);
+group81.find(x=>x[0]==='sales')[1]='PDV / Frente de caixa';
+function lotOptions81(product,selected='',warehouse=''){
+ let list=rows('stocklots').filter(x=>x.product===product&&(!warehouse||(x.warehouse||'principal')===warehouse||x.id===selected)&&(Number(x.quantity)>0||x.id===selected)).sort((a,b)=>String(a.entryDate).localeCompare(String(b.entryDate)));
+ return '<option value="">FIFO automático</option>'+list.map(l=>'<option value="'+esc(l.id)+'" '+(selected===l.id?'selected':'')+'>'+esc((l.serial?'Série '+l.serial:'Lote '+l.lot)+' · '+l.entryDate+' · '+l.quantity+(warehouse&&(l.warehouse||'principal')!==warehouse?' · outro depósito':''))+'</option>').join('')
+}
+async function importOrder81(id){let r=await api('convert-order',{id});await refresh();go('salesdesk');commercialEdit50('sales',r.id)}
+function importSale81(){
+ let list=rows('orders').filter(r=>!r.sale&&r.status!=='Cancelado'&&r.itemRows?.length);
+ modal('Importar pedido de venda','<p>Os itens, cliente, desconto e observações serão copiados. O estoque será baixado somente na finalização.</p><input id="orderSearch81" placeholder="Buscar pedido ou cliente"><div id="orderList81"></div>',null);
+ function show(){let q=norm($('#orderSearch81').value);$('#orderList81').innerHTML=list.filter(r=>norm(r.name+' '+name('clients',r.client)).includes(q)).map(r=>'<div class="listitem"><div><b>'+esc(r.name)+'</b><p>'+esc(name('clients',r.client))+' · '+fmt(r.amount)+'</p></div><button type="button" data-import81="'+esc(r.id)+'">Importar</button></div>').join('')||'<p class="muted">Nenhum pedido disponível.</p>';document.querySelectorAll('[data-import81]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await importOrder81(b.dataset.import81)}catch(e){err(e);b.disabled=false}})}
+ $('#orderSearch81').oninput=show;show()
+}
+function salesPage81(){
+ let writable=perm('commercial',true),canPost=writable&&perm('stock',true)&&perm('finance',true);
+ $('#main').innerHTML=head('Vendas','Vendas comerciais e pedidos importados. A baixa de estoque e a cobrança ocorrem ao finalizar.',writable?'<button id="importSale81">Importar pedido</button><button id="newSale81" class="primary">+ Nova venda</button>':'')+panel('Filtros','<div class="formgrid"><label>Venda, pedido ou cliente<input id="searchSale81"></label><label>Situação<select id="statusSale81"><option value="">Todas</option><option>Pendente</option><option>Concluído</option><option>Cancelado</option></select></label></div>')+panel('Vendas registradas','<div id="salesList81"></div>');
+ if(writable){$('#importSale81').onclick=importSale81;$('#newSale81').onclick=()=>commercialEdit50('sales')}
+ function show(){
+  let q=norm($('#searchSale81').value),status=$('#statusSale81').value;
+  let list=rows('sales').filter(r=>(!status||(r.posted?'Concluído':r.status)===status)&&norm(r.name+' '+name('clients',r.client)+' '+(r.order?name('orders',r.order):'')).includes(q));
+  $('#salesList81').innerHTML='<div class="tablewrap"><table><thead><tr><th>Venda</th><th>Cliente</th><th>Pedido vinculado</th><th>Data</th><th>Total</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+list.map(r=>'<tr><td>'+esc(r.number||r.name)+'</td><td>'+esc(r.client?name('clients',r.client):'Avulsa')+'</td><td>'+esc(r.order?name('orders',r.order):'—')+'</td><td>'+esc(r.date)+'</td><td>'+fmt(r.amount)+'</td><td>'+badge(r.posted?'Concluído':r.status)+'</td><td><button type="button" data-saleedit81="'+esc(r.id)+'">'+(r.posted?'Ver':'Editar')+'</button>'+(canPost&&!r.posted&&r.status!=='Cancelado'?'<button type="button" class="primary" data-salepost81="'+esc(r.id)+'">Finalizar</button>':'')+(r.posted?'<button type="button" data-saleprint81="'+esc(r.id)+'">Imprimir</button>':'')+'</td></tr>').join('')+'</tbody></table></div>'+(list.length?'':'<p class="muted">Nenhuma venda encontrada.</p>');
+  document.querySelectorAll('[data-saleedit81]').forEach(b=>b.onclick=()=>commercialEdit50('sales',b.dataset.saleedit81));
+  document.querySelectorAll('[data-salepost81]').forEach(b=>b.onclick=()=>pdvFinalize64(by('sales',b.dataset.salepost81)));
+  document.querySelectorAll('[data-saleprint81]').forEach(b=>b.onclick=()=>receipt64(by('sales',b.dataset.saleprint81)))
+ }
+ $('#searchSale81').oninput=show;$('#statusSale81').onchange=show;show()
+}
+const draw81=draw;draw=()=>{if(!current&&view==='salesdesk')return salesPage81();draw81()};
+function equipment81(r){return r.equipmentRows?.length?r.equipmentRows:r.equipment?[{name:r.equipment,serial:r.serial,defect:r.description}]:[]}
+function equipmentLabels81(id){
+ let r=by('os',id),eq=r?equipment81(r):[];if(!eq.length)return toast('Cadastre e salve os equipamentos primeiro.');
+ modal('Etiquetas de equipamentos · '+(r.number||r.name),'<p>Uma etiqueta por página. Escolha as cópias por equipamento e imprima em tamanho real (100%).</p><div class="formgrid"><label>Tamanho<select name="size"><option value="60x40">60 × 40 mm</option><option value="80x50">80 × 50 mm</option></select></label><label>Endereço da Central para QR Code<input name="base" value="'+esc(location.origin)+'" required></label></div><p class="muted tiny">Para leitura em outro dispositivo, informe o endereço HTTPS/IP acessível pela rede; localhost não abre a Central no celular. O QR exige login e permissão de OS.</p><div class="tablewrap"><table><thead><tr><th>Equipamento</th><th>Série</th><th>Cópias</th></tr></thead><tbody>'+eq.map((x,i)=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.serial||'—')+'</td><td><input type="number" name="copies'+i+'" min="0" max="50" step="1" value="1" required></td></tr>').join('')+'</tbody></table></div>',async f=>{
+ let copies=eq.map((_,i)=>Number(f['copies'+i])),total=copies.reduce((a,b)=>a+b,0);if(total<1||total>200||copies.some(n=>!Number.isInteger(n)||n<0||n>50))throw Error('Informe de 1 a 200 etiquetas, até 50 por equipamento.');
+ let base=new URL(f.base);if(!['http:','https:'].includes(base.protocol)||base.username||base.password||base.pathname!=='/'||base.search||base.hash)throw Error('Informe somente o endereço da Central.');
+ let q=new URLSearchParams({id,size:f.size,base:base.origin,copies:JSON.stringify(copies)});let w=window.open('/api/os-equipment-labels?'+q,'_blank');if(!w)throw Error('Permita a abertura do PDF.')
+ });$('#modalform button[type=submit]').textContent='Gerar PDF'
+}
+const table81=table;table=(k,list,extra=true)=>{let h=table81(k,list,extra);if(k==='os'&&extra)for(let r of list.filter(x=>equipment81(x).length)){let i=h.indexOf('data-action="edit:os:'+r.id+'"');if(i<0)continue;let end=h.indexOf('</button>',i)+9;h=h.slice(0,end)+'<button type="button" data-oslabel81="'+esc(r.id)+'">Etiquetas</button>'+h.slice(end)}return h};
+const bind81=bind;bind=()=>{bind81();document.querySelectorAll('[data-oslabel81]').forEach(b=>b.onclick=()=>equipmentLabels81(b.dataset.oslabel81))};
+const edit81=edit;edit=(k,id)=>{edit81(k,id);if(k==='os'&&id&&by('os',id)&&equipment81(by('os',id)).length&&$('#modalform .modalfooter')){let b=document.createElement('button');b.type='button';b.textContent='Etiquetas dos equipamentos';b.onclick=()=>{if(confirm('As etiquetas usam os dados já salvos. Se houver alterações não salvas, salve antes de gerar. Continuar?'))equipmentLabels81(id)};$('#modalform .modalfooter').prepend(b)}};
+const render81=render;render=()=>{let id=new URLSearchParams(location.search).get('os');if(user&&id){if(perm('support')&&by('os',id)){view='os';current=null;render81();let u=new URL(location.href);u.searchParams.delete('os');history.replaceState(null,'',u);edit('os',id);return}let u=new URL(location.href);u.searchParams.delete('os');history.replaceState(null,'',u);render81();toast('OS não encontrada ou acesso não autorizado.');return}render81()};

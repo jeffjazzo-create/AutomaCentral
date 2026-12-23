@@ -85,3 +85,5 @@
 
 #netlines60 .net-hit60{pointer-events:stroke;cursor:pointer}#netlines60 .net-linklabel60{pointer-events:auto;cursor:pointer;paint-order:stroke;stroke:#edf3f9;stroke-width:3px;stroke-linejoin:round}#netlines60 g:focus-visible .net-hit60,#netlines60 g:hover .net-hit60{stroke:#91b6ef70}.netproperties60 select{width:100%}.netproperties60 #netshowwifi60{margin-bottom:8px;font-size:12px}.netconn60 button{justify-self:start;font-size:12px}
 #netnodes60{pointer-events:none}#netnodes60 .netnode60{pointer-events:auto}
+#itemlist .osline{grid-template-columns:minmax(185px,2fr) minmax(90px,1fr) minmax(100px,1fr) minmax(65px,.6fr) minmax(80px,.8fr) minmax(75px,.7fr) minmax(120px,1fr) 32px}
+@media(max-width:900px){#itemlist .osline{grid-template-columns:repeat(2,minmax(0,1fr))}}

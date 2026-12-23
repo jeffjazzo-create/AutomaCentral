@@ -81,7 +81,16 @@ def normalize(row,old,config,lookup):
         qty=dec(x.get('qty'),'Quantidade','100000')
         if qty<=0:raise ValueError('Quantidade deve ser maior que zero')
         unit=cash(x.get('unit'));sub=(qty*unit).quantize(Decimal('.01'),rounding=ROUND_HALF_UP);total+=sub
-        out.append({'product':product,'name':desc,'type':kind,'qty':str(qty),'unit':str(unit),'subtotal':str(sub),'lot':x.get('lot','')})
+        serial=str(x.get('serial','')).strip()[:150];lot=x.get('lot','')
+        if lot:
+            track=lookup('stocklots',lot)
+            if not track or track.get('product')!=product:raise ValueError('Lote/série não pertence ao produto')
+            tracked=str(track.get('serial',''))
+            if tracked:
+                if serial and serial.casefold()!=tracked.casefold():raise ValueError('Número de série diverge do lote selecionado')
+                if qty!=1:raise ValueError('Informe uma unidade por série')
+                serial=tracked
+        out.append({'product':product,'name':desc,'type':kind,'qty':str(qty),'unit':str(unit),'subtotal':str(sub),'lot':lot,'serial':serial})
     row['itemRows']=out
     for field,typ in [('labor','Mão de obra'),('travel','Deslocamento')]:
         if config.get(field+'Mode','Livre')=='Tabela':
