@@ -103,7 +103,7 @@ const prevBind21=bind;
 bind=()=>{prevBind21();document.querySelectorAll('[data-brasil]').forEach(b=>b.onclick=async()=>{let f=b.closest('form'),k=b.dataset.brasil,v=f.elements[k]?.value;try{
  b.disabled=true;b.innerHTML='…';let r=await api('lookup?kind='+k+'&value='+encodeURIComponent(v));for(let [key,val] of Object.entries(r)){let input=f.elements[key];if(!input||!('value'in input))continue;if(k==='cep'&&['lat','lon'].includes(key)&&input.value)continue;if(k==='cep'&&key==='address'&&input.value&&/\d/.test(input.value))continue;input.value=val}toast('Dados consultados. Revise antes de salvar.');
  }catch(e){err(e)}finally{b.disabled=false;b.innerHTML=searchIcon}})};
-const sections21=(title,keys,k,r)=>'<section class="form-section"><h3>'+esc(title)+'</h3><div class="formgrid">'+keys.map(key=>schemas[k].fields.find(f=>f.key===key)).filter(Boolean).map(f=>field(f,r)).join('')+'</div></section>';
+const sections21=(title,keys,k,r,extra='')=>'<section class="form-section"><h3>'+esc(title)+'</h3><div class="formgrid">'+keys.map(key=>schemas[k].fields.find(f=>f.key===key)).filter(Boolean).map(f=>field(f,r)).join('')+'</div>'+extra+'</section>';
 const readLogo21=async file=>{if(!file||file.size>2000000)throw Error('Imagem até 2 MB');return await new Promise((ok,no)=>{let rd=new FileReader();rd.onload=()=>ok(rd.result.split(',')[1]);rd.onerror=no;rd.readAsDataURL(file)})};
 // Configuração de periféricos: listas independentes, com leitura dos cadastros anteriores.
 const scalePrograms82=['MGV5','MGV6','MGV7','Smart Filizola','Urano','Balmak','UPX','Triunfo','Ramuza','SMAK','Elgin','Outros'];
@@ -154,12 +154,20 @@ function collectPeripherals82(form){
 }
 function softwareSection83(r,w){
  let selected=new Set(r.softwareIds||[]),list=rows('softwares').slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
- return '<section class="form-section"><h3>Softwares complementares</h3><p class="muted">Programas instalados neste terminal, sem vínculo com licenças ou contratos.</p>'+(!list.length?'<p class="muted">Cadastre os programas no menu Cadastros → Softwares.</p>':'<label>Buscar software<input id="softwareSearch83" placeholder="Nome ou versão"></label><div class="software-list83">'+list.map(s=>'<label class="software-choice83" data-software-search="'+esc(norm([s.name,s.release].filter(Boolean).join(' ')))+'"><input type="checkbox" data-software83="'+esc(s.id)+'" '+(selected.has(s.id)?'checked ':'')+(w?'':'disabled')+'><span>'+esc(s.name)+(s.release?' · '+esc(s.release):'')+'</span></label>').join('')+'</div>')+'</section>';
+ return '<div class="terminal-software84" id="terminalSoftware84"><div class="software-head84"><strong>Softwares vinculados ao terminal</strong><span id="softwareCount84" class="muted tiny">'+selected.size+' selecionado(s)</span></div><p class="muted tiny">Selecione os programas instalados. Não altera o licenciamento.</p>'
+  +(!list.length?'<p class="software-empty84 muted">Nenhum software cadastrado. Acesse Cadastros → Softwares para adicionar programas.</p>':'<label>Buscar software<input id="softwareSearch83" type="search" placeholder="Nome ou versão"></label><div class="software-list83">'+list.map(s=>'<label class="software-choice83" data-software-search="'+esc(norm([s.name,s.release].filter(Boolean).join(' ')))+'"><input type="checkbox" data-software83="'+esc(s.id)+'" '+(selected.has(s.id)?'checked ':'')+(w?'':'disabled')+'><span>'+esc(s.name)+(s.release?' · '+esc(s.release):'')+'</span></label>').join('')+'</div><p id="softwareNoMatch84" class="muted tiny" hidden>Nenhum software corresponde à busca.</p>')+'</div>';
 }
 function setupSoftware83(form){
- let search=form.querySelector('#softwareSearch83');if(search)search.oninput=()=>form.querySelectorAll('[data-software-search]').forEach(el=>el.hidden=!el.dataset.softwareSearch.includes(norm(search.value)));
+ let search=form.querySelector('#softwareSearch83'),count=form.querySelector('#softwareCount84'),empty=form.querySelector('#softwareNoMatch84');
+ if(count){function update(){count.textContent=collectSoftware83(form).length+' selecionado(s)'}form.querySelectorAll('[data-software83]').forEach(el=>el.addEventListener('change',update));update()}
+ if(search)search.oninput=()=>{let found=0;form.querySelectorAll('[data-software-search]').forEach(el=>{el.hidden=!el.dataset.softwareSearch.includes(norm(search.value));if(!el.hidden)found++});if(empty)empty.hidden=found>0};
 }
 function collectSoftware83(form){return [...form.querySelectorAll('[data-software83]:checked')].map(el=>el.dataset.software83)}
+function linkedSoftware84(m){return (m.softwareIds||[]).map(id=>by('softwares',id)).filter(Boolean)}
+function softwareCard84(m){
+ let items=linkedSoftware84(m);
+ return '<div class="software-summary84"><strong>Softwares vinculados</strong>'+(items.length?'<div class="software-chips84">'+items.map(s=>'<span>'+esc(s.name)+(s.release?' <small>· '+esc(s.release)+'</small>':'')+'</span>').join('')+'</div>':'<span class="muted tiny">Nenhum software vinculado</span>')+'</div>';
+}
 const prevEdit21=edit;
 edit=(k,id)=>{
  if(!['clients','machines','houses','versions','systems'].includes(k))return prevEdit21(k,id);
@@ -168,8 +176,8 @@ edit=(k,id)=>{
  const save21=async(form)=>{let result=await api('record',{kind:k,row:{...form,...(id?{id}:{})}});await refresh();draw();toast('Registro salvo');return result};
  if(k==='machines'){
  let parts=[['Identificação e sistema',['client','terminal','pdvSerial','name','environment','type','house','versionId','version']],['Licenciamento',['license','customLicense','expiry']],['Acesso remoto',['remote1','remoteId1','remote2','remoteId2','url']],['Computador',['ip','os','cpu','ram','storage','diskSerial','keyboard','origin','touchMonitor']]];
- let html=parts.map(([t,keys])=>sections21(t,keys,k,r)).join('')
-  +softwareSection83(r,w)+peripheralSection82('printers','Impressoras','Impressora')+peripheralSection82('pdvScales','Balanças de PDV','Balança')+peripheralSection82('scalePrograms','Programas de balança','Programa')
+ let html=parts.map(([t,keys],i)=>sections21(t,keys,k,r,i===0?softwareSection83(r,w):'')).join('')
+  +peripheralSection82('printers','Impressoras','Impressora')+peripheralSection82('pdvScales','Balanças de PDV','Balança')+peripheralSection82('scalePrograms','Programas de balança','Programa')
   +sections21('Scanner',['scannerModel','scannerPort'],k,r)+sections21('TEF',['tefOperator','tefPinpad','tefPort','tefTerminal','tefServer','tefNotes'],k,r)+sections21('Gaveta',['drawerModel','drawerConnection'],k,r)+sections21('Maquininha / outros',['provider','model','tags','notes'],k,r);
  if(r.telemetry)html+='<details><summary>Diagnóstico do Agent</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.telemetry,null,2))+'</pre></details>';
  modal(title,html,w?async form=>save21({...form,...collectPeripherals82($('#modalform')),softwareIds:collectSoftware83($('#modalform'))}):null);
@@ -189,7 +197,7 @@ const tags21=m=>String(m.tags||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Bool
 terminal=m=>{
  let online=m.lastSeen&&Date.now()-Date.parse(m.lastSeen)<300000,t=m.telemetry||{},house=by('houses',m.house),logo=systemLogo(m),houseLogo=ownLogo('houses',house);if(houseLogo&&houseLogo!==logo)logo='<span class="dual-logo">'+logo+houseLogo+'</span>';
  let rem=[1,2].filter(i=>m['remoteId'+i]).map(i=>{let p=by('remoteproviders',m['remote'+i]),code=m['remoteId'+i],url=String(p?.template||'').replace('{id}',encodeURIComponent(code)),ok=/^(anydesk:|hoptodesk:|https:\/\/)/i.test(url);return '<div class="remote-line"><span>'+esc(p?.name||'Acesso '+i)+'</span>'+(ok?'<a class="remote-id" href="'+esc(url)+'" title="Abrir acesso remoto" rel="noopener noreferrer">'+esc(code)+' ↗</a>':'<code>'+esc(code)+'</code>')+'<button type="button" class="copy21" data-copy21="'+esc(code)+'" title="Copiar ID">▣</button></div>'}).join('');
- return '<article class="terminal machine-card"><header class="machine-head"><div>'+logo+'</div><div><h3>'+esc(m.terminal||m.name)+'</h3><p class="muted">'+esc(m.name)+'</p></div>'+agentBadge66(m)+'</header><div class="remote-list">'+(rem||'<span class="muted tiny">Nenhum acesso cadastrado</span>')+'</div><div class="machine-details"><span>Licença <b>'+esc(m.expiry||'Sem vencimento')+'</b></span><span>Software <b>'+esc(name('houses',m.house))+'</b></span><span>Versão <b>'+esc(by('versions',m.versionId)?.name||m.version||'—')+'</b></span>'+(m.version&&by('versions',m.versionId)?'<span>Release / build <b>'+esc(m.version)+'</b></span>':'')+'<span>Série do PDV <b>'+esc(m.pdvSerial||'—')+'</b></span><span>Ambiente <b>'+esc(m.environment||'—')+'</b></span></div><div class="machine-tags">'+tags21(m).map(tag=>'<span>'+esc(tag)+'</span>').join('')+'</div>'+((t.disks||[]).map(d=>'<div class="listitem"><span>'+esc(d.type)+' '+esc(d.model)+'<br><small>'+esc(d.sizeGB)+' GB</small></span>'+badge(d.health||'Desconhecida')+'</div>').join(''))+'<div class="actions">'+btn('Gerenciar','edit:machines:'+m.id)+((user?.role==='Administrador'||perm('technical',true))?btn('Vincular Agent','enroll:'+m.id)+'<a class="button" href="/api/agent-installer">Baixar Agent</a>':'')+'</div></article>';
+ return '<article class="terminal machine-card"><header class="machine-head"><div>'+logo+'</div><div><h3>'+esc(m.terminal||m.name)+'</h3><p class="muted">'+esc(m.name)+'</p></div>'+agentBadge66(m)+'</header><div class="remote-list">'+(rem||'<span class="muted tiny">Nenhum acesso cadastrado</span>')+'</div><div class="machine-details"><span>Licença <b>'+esc(m.expiry||'Sem vencimento')+'</b></span><span>Software house <b>'+esc(name('houses',m.house))+'</b></span><span>Versão <b>'+esc(by('versions',m.versionId)?.name||m.version||'—')+'</b></span>'+(m.version&&by('versions',m.versionId)?'<span>Release / build <b>'+esc(m.version)+'</b></span>':'')+'<span>Série do PDV <b>'+esc(m.pdvSerial||'—')+'</b></span><span>Ambiente <b>'+esc(m.environment||'—')+'</b></span></div>'+softwareCard84(m)+'<div class="machine-tags">'+tags21(m).map(tag=>'<span>'+esc(tag)+'</span>').join('')+'</div>'+((t.disks||[]).map(d=>'<div class="listitem"><span>'+esc(d.type)+' '+esc(d.model)+'<br><small>'+esc(d.sizeGB)+' GB</small></span>'+badge(d.health||'Desconhecida')+'</div>').join(''))+'<div class="actions">'+btn('Gerenciar','edit:machines:'+m.id)+((user?.role==='Administrador'||perm('technical',true))?btn('Vincular Agent','enroll:'+m.id)+'<a class="button" href="/api/agent-installer">Baixar Agent</a>':'')+'</div></article>';
 };
 const prevBind22=bind;bind=()=>{prevBind22();document.querySelectorAll('[data-copy21]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy21);toast('ID copiado')}catch{let el=document.createElement('input');el.value=b.dataset.copy21;document.body.append(el);el.select();document.execCommand('copy');el.remove()}})};
 const origMap21=clientMap,geoPending21=new Set(),geoCache21=new Map();
@@ -206,7 +214,7 @@ clientPage=()=>{prevClient21();let c=by('clients',current);if(!c)return;
 const navSymbols21={dashboard:'▦',clients:'♙',tickets:'☏',os:'▤',calendar:'▧',tasks:'☷',maintenance:'⚒',visits:'⌖',knowledge:'▩',quotes:'＄',orders:'▱',sales:'◈',products:'⬡',stockmoves:'⇄',inventories:'☑',equipment:'▥',suppliers:'♧',receivables:'↙',payables:'↗',monthly:'◷',contracts:'✎',machines:'▣',systems:'⌘',inactive:'♥',map:'◎',employees:'♟',punches:'◴',notes:'✐',houses:'⌂',versions:'↻',softwares:'▣',terminaltypes:'▨',remoteproviders:'↔',categories:'◫',accountants:'∑',resellers:'♢',company:'⚙',users:'♚',audit:'✓',backup:'☁',boletos:'▬'};
 
 /* 0.3.0 — support, access, company, contracts and operational timekeeping */
-const AC_VERSION='0.6.23';
+const AC_VERSION='0.6.24';
 const permissionNames30={clients:'Clientes, máquinas e contratos',support:'Atendimentos, visitas, OS e conhecimento',stock:'Estoque e compras',commercial:'Vendas e orçamentos',finance:'Financeiro e cobranças',staff:'Funcionários e ponto',catalog:'Cadastros auxiliares',settings:'Configurações',notes:'Notas internas'};
 const empRows30=()=>rows('employees').length?rows('employees'):rows('employeeDirectory');
 const emp30=id=>empRows30().find(e=>e.id===id);
@@ -474,14 +482,9 @@ const print50=printDoc;printDoc=(k,id)=>{let r=by(k,id);if(k!=='sales'&&k!=='ord
 schemas.equipmenthistory={title:'Histórico de equipamentos e garantias',one:'registro',area:'clients',cols:['client','name','date','warranty','status'],fields:[client,F('name','Ocorrência / equipamento'),R('machine','Terminal','machines'),D('date','Data'),S('event','Tipo',['Substituição','Instalação','Reparo','Garantia','Retirada']),F('previous','Série / equipamento anterior'),F('serial','Série / equipamento atual'),D('warranty','Garantia até'),S('status','Situação',['Ativo','Encerrado']),note]};menus.find(g=>g[0]==='GESTÃO')[1].push(['equipmenthistory','Histórico e garantias','▣']);
 
 
-const terminal83=terminal;terminal=m=>{
- let names=(m.softwareIds||[]).map(id=>by('softwares',id)?.name).filter(Boolean);
- return names.length?terminal83(m).replace('<div class="machine-tags">','<div class="muted tiny software-summary83"><b>Softwares:</b> '+names.map(esc).join(', ')+'</div><div class="machine-tags">'):terminal83(m);
-};
-
 const v83=value;value=(k,r,key)=>{
  if(k==='machines'&&key==='versionId')return esc(by('versions',r.versionId)?.name||r.version||'—');
- if(k==='machines'&&key==='softwareNames')return esc((r.softwareIds||[]).map(id=>by('softwares',id)?.name).filter(Boolean).join(', ')||'—');
+ if(k==='machines'&&key==='softwareNames')return esc(linkedSoftware84(r).map(s=>s.name+(s.release?' · '+s.release:'')).join(', ')||'—');
  return v83(k,r,key);
 };
 schemas.machines.cols.splice(schemas.machines.cols.indexOf('house')+1,0,'versionId','softwareNames');

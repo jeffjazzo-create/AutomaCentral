@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict'),fs=require('fs');
+const source=fs.readFileSync('upgrade.js','utf8');
+let db={softwares:[{id:'s1',name:'PDV Complementar',release:'1.0'},{id:'s2',name:'MGV7',release:'7.2'}],machines:[{id:'m',name:'CAIXA',terminal:'1',house:'h',versionId:'v',version:'1.0',softwareIds:['s1','s2']}],versions:[{id:'v',name:'Desktop Fast'}],houses:[{id:'h',name:'PdvX'}]};
+const rows=k=>db[k]||[],by=(k,id)=>rows(k).find(r=>r.id===id),name=(k,id)=>by(k,id)?.name||'—';
+const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),norm=x=>String(x).toLowerCase();
+let schemas={machines:{one:'terminal',fields:['client','terminal','pdvSerial','name','environment','type','house','versionId','version','license','customLicense','expiry'].map(key=>({key,label:key}))}};
+const field=(f,r)=>'<input name="'+f.key+'">',can=()=>true,current='c',toast=()=>{},user={role:'Administrador'},perm=()=>true,btn=()=>'',ownLogo=()=>'',systemLogo=()=>'',agentBadge66=()=>'',tags21=()=>[];
+let terminal,edit=()=>{},html,saved,submit;
+const $=()=>form,modal=(title,body,cb)=>{html=body;submit=cb},api=async(k,p)=>{saved=p.row},refresh=async()=>{},draw=()=>{},setupPeripherals82=()=>{},collectPeripherals82=()=>({}),peripheralSection82=()=>'',form={querySelector:()=>null,querySelectorAll:sel=>sel==='[data-software83]:checked'?[{dataset:{software83:'s1'}},{dataset:{software83:'s2'}}]:[]};
+let sec=source.slice(source.indexOf('const sections21='),source.indexOf('const readLogo21='));
+let helpers=source.slice(source.indexOf('function softwareSection83('),source.indexOf('const tags21='));
+let card=source.slice(source.indexOf('terminal=m=>{\n let online'),source.indexOf('const prevBind22='));
+eval(sec+helpers+card+`
+edit('machines','m');let i=html.indexOf('Identificação e sistema'),version=html.indexOf('name="version"'),sw=html.indexOf('id="terminalSoftware84"'),end=html.indexOf('</section>'),lic=html.indexOf('Licenciamento');
+assert(i<version&&version<sw&&sw<end&&end<lic,'seleção precisa ficar dentro da identificação, antes de licenciamento');
+assert(html.includes('data-software83="s1" checked')&&html.includes('data-software83="s2" checked'));
+assert(terminal(db.machines[0]).includes('Desktop Fast'));
+assert(terminal(db.machines[0]).includes('PDV Complementar')&&terminal(db.machines[0]).includes('MGV7'));
+assert(terminal({...db.machines[0],softwareIds:[]}).includes('Nenhum software vinculado'));
+db.softwares=[];assert(softwareSection83({},true).includes('Nenhum software cadastrado'));db.softwares=[{id:'s1',name:'PDV Complementar'},{id:'s2',name:'MGV7'}];
+`);
+(async()=>{await submit({name:'CAIXA'});assert.deepEqual(saved.softwareIds,['s1','s2']);console.log('OK: posição da seleção dentro da identificação, seleção múltipla, persistência e card com versão e softwares, inclusive sem vínculo.')})().catch(e=>{console.error(e);process.exit(1)});
