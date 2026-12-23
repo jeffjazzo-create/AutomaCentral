@@ -12,7 +12,7 @@ import commercial_tools as commerce, monitoring_tools as monitor, finance_tools 
 import operations64 as ops64
 import restore_tools as restore
 import drive_direct, purchase_tools as purchases, automation_tools as automations, knowledge_ai, agent_tools
-import warehouse_tools as wh, return_tools, print_tools, licensing_tools as lc
+import warehouse_tools as wh, return_tools, print_tools, licensing_tools as lc, terminal_tools, route_tools
 import access_local as access,backup_local,drive_backup,point_tools,point_grid,math
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.getenv('AC_DATA',str(ROOT/'dados'))).resolve();DATA.mkdir(parents=True,exist_ok=True)
@@ -301,16 +301,7 @@ class Handler(BaseHTTPRequestHandler):
    self.allow(a,'clients');cid=q.get('client',[''])[0]
    with db() as c:customer=get(c,'clients',cid)
    if not customer:raise ValueError('Cliente não localizado')
-   cfg=company()
-   try:
-    lat,lon,clat,clon=map(float,(cfg.get('lat'),cfg.get('lon'),customer.get('lat'),customer.get('lon')))
-    if not all(-90<=x<=90 for x in (lat,clat)) or not all(-180<=x<=180 for x in (lon,clon)):raise ValueError()
-   except (ValueError,TypeError):raise ValueError('Configure as coordenadas da sede e do cliente')
-   url=f'https://router.project-osrm.org/route/v1/driving/{lon},{lat};{clon},{clat}?overview=full&geometries=geojson'
-   try:
-    with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'AutomaCentral/0.3.0'}),timeout=12) as response:raw=json.loads(response.read(4000000))
-    route=raw['routes'][0];return self.reply({'geometry':route['geometry'],'distance':route['distance'],'duration':route['duration']})
-   except Exception:raise ValueError('Serviço de rotas indisponível. Abra a rota no mapa externo.')
+   return self.reply(route_tools.route(company(),customer))
   if p=='/api/lookup':
    if not any(access.can(a,k) for k in ('clients','stock','settings','staff','support')):raise PermissionError('Sem permissão')
    kind=q.get('kind',[''])[0];value=re.sub(r'\D','',q.get('value',[''])[0])
@@ -1563,7 +1554,9 @@ class Handler(BaseHTTPRequestHandler):
     if k=='notes' and 'recipients' in row:
      ids=row['recipients']
      if not isinstance(ids,list) or not ids or any(x!='todos' and not get(c,'employees',x) for x in ids):raise ValueError('Selecione destinatários válidos')
-    if k=='machines':normalize_tags(c,row)
+    if k=='machines':
+     normalize_tags(c,row)
+     if d.get('action')!='delete':terminal_tools.normalize(row,old)
     if k=='certissued':
      combined={**(old or {}),**row}
      if not combined.get('name') or not combined.get('expiry') or not combined.get('issued'):raise ValueError('Titular, emissão e validade obrigatórios')

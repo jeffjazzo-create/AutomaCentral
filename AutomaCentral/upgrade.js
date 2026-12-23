@@ -105,6 +105,53 @@ bind=()=>{prevBind21();document.querySelectorAll('[data-brasil]').forEach(b=>b.o
  }catch(e){err(e)}finally{b.disabled=false;b.innerHTML=searchIcon}})};
 const sections21=(title,keys,k,r)=>'<section class="form-section"><h3>'+esc(title)+'</h3><div class="formgrid">'+keys.map(key=>schemas[k].fields.find(f=>f.key===key)).filter(Boolean).map(f=>field(f,r)).join('')+'</div></section>';
 const readLogo21=async file=>{if(!file||file.size>2000000)throw Error('Imagem até 2 MB');return await new Promise((ok,no)=>{let rd=new FileReader();rd.onload=()=>ok(rd.result.split(',')[1]);rd.onerror=no;rd.readAsDataURL(file)})};
+// Configuração de periféricos: listas independentes, com leitura dos cadastros anteriores.
+const scalePrograms82=['MGV5','MGV6','MGV7','Smart Filizola','Urano','Balmak','UPX','Triunfo','Ramuza','SMAK','Elgin','Outros'];
+const peripheralFields82={
+ printers:[['printer','Fabricante'],['printerModel','Modelo'],['printerSerial','Número de série'],['printerConnection','Comunicação / porta'],['ip','IP']],
+ pdvScales:[['scale','Modelo / fabricante'],['scalePort','Porta'],['scaleConnection','Comunicação'],['scaleSpeed','Velocidade'],['serial','Número de série'],['ip','IP']],
+ scalePrograms:[['program','Programa'],['other','Nome do programa'],['notes','Observações']]
+};
+function peripheralRows82(r,k){
+ if(Array.isArray(r[k]))return r[k];
+ if(k==='scalePrograms')return [];
+ let legacy=Object.fromEntries(peripheralFields82[k].filter(([f])=>f!=='ip'&&f!=='serial').map(([f])=>[f,r[f]||'']));
+ return Object.values(legacy).some(Boolean)?[legacy]:[];
+}
+function peripheralSection82(k,title,add){
+ return '<section class="form-section peripherals82"><div class="panelhead"><h3>'+esc(title)+'</h3><button type="button" data-peripheral-add="'+k+'">+ '+esc(add)+'</button></div><div data-peripheral-list="'+k+'"></div></section>';
+}
+function setupPeripherals82(form,r,w){
+ for(let k of Object.keys(peripheralFields82)){
+  let host=form.querySelector('[data-peripheral-list="'+k+'"]'),add=form.querySelector('[data-peripheral-add="'+k+'"]');
+  function addRow(v={}){
+   let el=document.createElement('div');el.className='peripheral-row82';
+   el.innerHTML='<div class="formgrid">'+peripheralFields82[k].map(([f,label])=>{
+    let value=v[f]||'',attr='data-peripheral-field="'+f+'" '+(w?'':'disabled');
+    let input=f==='program'?'<select '+attr+'><option value="">Selecione</option>'+scalePrograms82.map(t=>'<option '+(t===value?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select>':f==='notes'?'<textarea '+attr+' maxlength="2000">'+esc(value)+'</textarea>':'<input '+attr+' maxlength="300" value="'+esc(value)+'">';
+    return '<label '+(f==='notes'?'class="wide"':'')+'>'+esc(label)+input+'</label>';
+   }).join('')+'</div>'+(w?'<button type="button" class="danger peripheral-remove82">Remover</button>':'');
+   if(w)el.querySelector('button').onclick=()=>el.remove();
+   if(k==='scalePrograms'){
+    let program=el.querySelector('[data-peripheral-field="program"]'),other=el.querySelector('[data-peripheral-field="other"]');
+    function update(){let custom=program.value==='Outros';other.closest('label').hidden=!custom;other.disabled=!w||!custom;other.required=w&&custom}
+    program.addEventListener('change',update);update();
+   }
+   host.append(el);
+  }
+  peripheralRows82(r,k).forEach(addRow);
+  add.hidden=!w;add.onclick=()=>addRow();
+ }
+}
+function collectPeripherals82(form){
+ let result={};
+ for(let k of Object.keys(peripheralFields82)){
+  result[k]=[...form.querySelectorAll('[data-peripheral-list="'+k+'"] .peripheral-row82')].map(el=>Object.fromEntries([...el.querySelectorAll('[data-peripheral-field]')].filter(i=>!i.disabled).map(i=>[i.dataset.peripheralField,i.value.trim()]))).filter(x=>Object.values(x).some(Boolean));
+  if(result[k].length>50)throw Error('Limite de 50 registros por seção');
+  if(k==='scalePrograms'&&result[k].some(x=>!x.program||(x.program==='Outros'&&!x.other)))throw Error('Selecione o programa de balança e informe o nome quando escolher Outros');
+ }
+ return result;
+}
 const prevEdit21=edit;
 edit=(k,id)=>{
  if(!['clients','machines','houses','versions','systems'].includes(k))return prevEdit21(k,id);
@@ -112,10 +159,14 @@ edit=(k,id)=>{
  if(!id&&!w)return toast('Sem permissão');
  const save21=async(form)=>{let result=await api('record',{kind:k,row:{...form,...(id?{id}:{})}});await refresh();draw();toast('Registro salvo');return result};
  if(k==='machines'){
- let parts=[['Identificação e sistema',['client','terminal','pdvSerial','name','environment','type','house','versionId','version']],['Licenciamento',['license','customLicense','expiry']],['Acesso remoto',['remote1','remoteId1','remote2','remoteId2','url']],['Computador',['ip','os','cpu','ram','storage','diskSerial','keyboard','origin']],['Impressora',['printer','printerModel','printerSerial','printerConnection']],['Balança',['scale','scalePort','scaleConnection','scaleSpeed']],['Maquininha / outros',['provider','model','tags','notes']]];
- let html=parts.map(([t,keys])=>sections21(t,keys,k,r)).join('');
+ let parts=[['Identificação e sistema',['client','terminal','pdvSerial','name','environment','type','house','versionId','version']],['Licenciamento',['license','customLicense','expiry']],['Acesso remoto',['remote1','remoteId1','remote2','remoteId2','url']],['Computador',['ip','os','cpu','ram','storage','diskSerial','keyboard','origin','touchMonitor']]];
+ let html=parts.map(([t,keys])=>sections21(t,keys,k,r)).join('')
+  +peripheralSection82('printers','Impressoras','Impressora')+peripheralSection82('pdvScales','Balanças de PDV','Balança')+peripheralSection82('scalePrograms','Programas de balança','Programa')
+  +sections21('Scanner',['scannerModel','scannerPort'],k,r)+sections21('TEF',['tefOperator','tefPinpad','tefPort','tefTerminal','tefServer','tefNotes'],k,r)+sections21('Gaveta',['drawerModel','drawerConnection'],k,r)+sections21('Maquininha / outros',['provider','model','tags','notes'],k,r);
  if(r.telemetry)html+='<details><summary>Diagnóstico do Agent</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.telemetry,null,2))+'</pre></details>';
- return modal(title,html,w?save21:null);
+ modal(title,html,w?async form=>save21({...form,...collectPeripherals82($('#modalform'))}):null);
+ setupPeripherals82($('#modalform'),r,w);
+ return;
  }
  if(k==='clients'){
  let parts=[['Identificação',['name','trade','cnpj','ie','cnae','regime','registration','access','stage','reseller','accountant','technician']],['Endereço',['cep','address','complement','district','city','state','ibge','lat','lon']],['Contato principal',['contact','phone','email']],['Observações',['alert','notes']]];
@@ -134,20 +185,20 @@ terminal=m=>{
 };
 const prevBind22=bind;bind=()=>{prevBind22();document.querySelectorAll('[data-copy21]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy21);toast('ID copiado')}catch{let el=document.createElement('input');el.value=b.dataset.copy21;document.body.append(el);el.select();document.execCommand('copy');el.remove()}})};
 const origMap21=clientMap,geoPending21=new Set(),geoCache21=new Map();
-const hasGeo21=c=>c.lat!==''&&c.lon!==''&&c.lat!=null&&c.lon!=null&&Number.isFinite(Number(c.lat))&&Number.isFinite(Number(c.lon))&&Math.abs(Number(c.lat))<=90&&Math.abs(Number(c.lon))<=180;
+const hasGeo21=c=>c.lat!==''&&c.lon!==''&&c.lat!=null&&c.lon!=null&&Number.isFinite(Number(c.lat))&&Number.isFinite(Number(c.lon))&&Math.abs(Number(c.lat))<=90&&Math.abs(Number(c.lon))<=180&&(Number(c.lat)!==0||Number(c.lon)!==0);
 clientMap=c=>{let key=c.id+':'+c.cep,geo=geoCache21.get(key);if(hasGeo21(c)||geo?.lat!=null)return origMap21(hasGeo21(c)?c:{...c,...geo})+((geo||c.geoSource==='cep')?'<p class="muted">Localização aproximada pelo CEP. Confira o número e ajuste as coordenadas se necessário.</p>':'');return '<section class="panel"><h2>Localização do cliente</h2><p>'+esc([c.address,c.city,c.state,c.cep].filter(Boolean).join(' · '))+'</p><p id="geo21" class="muted">'+(geo?.error?esc(geo.error):c.cep?'Consultando localização pelo CEP…':'Cadastre um CEP para localizar o cliente.')+'</p><button type="button" id="georetry21">Consultar CEP novamente</button> <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/search?query='+encodeURIComponent([c.address,c.city,c.state,c.cep].filter(Boolean).join(', '))+'">Buscar endereço no mapa</a></section>'};
 const prevClient21=clientPage;
 clientPage=()=>{prevClient21();let c=by('clients',current);if(!c)return;
  let houses=[...new Set([...rows('machines').filter(m=>m.client===c.id).map(m=>m.house),...rows('systems').filter(s=>s.client===c.id).map(s=>s.house)].filter(Boolean))].map(id=>by('houses',id)).filter(Boolean);
  let clientSystems=rows('systems').filter(s=>s.client===c.id),linkedLogo=clientSystems.map(s=>ownLogo('systems',s)||ownLogo('versions',by('versions',s.version))).find(Boolean);if(houses.some(h=>h.logoData)||linkedLogo){let hdr=$('#main .client-emblem');if(hdr)hdr.innerHTML=linkedLogo||ownLogo('houses',houses.find(h=>h.logoData));let line=$('#main .clienthead .titleline');if(line)line.insertAdjacentHTML('beforeend','<div class="house-logos">'+houses.filter(h=>h.logoData).map(h=>'<span title="'+esc(h.name)+'">'+ownLogo('houses',h)+'</span>').join('')+'</div>')}
  if(tab==='Geral'&&Array.isArray(c.contacts)&&c.contacts.length){$('#main .panel:last-child')?.insertAdjacentHTML('beforeend','<section class="client-section"><h3>Contatos adicionais</h3><div class="contact-list">'+c.contacts.map(x=>'<div class="subcard"><b>'+esc(x.name||'Contato')+'</b><p>'+esc(x.role||'')+'</p><p>'+esc(x.phone||'')+'</p><p>'+esc(x.email||'')+'</p></div>').join('')+'</div></section>')}
- if(tab==='Mapa'&&!hasGeo21(c)&&c.cep){let key=c.id+':'+c.cep;let run=async()=>{if(geoPending21.has(key))return;geoPending21.add(key);let el=$('#geo21');if(el)el.textContent='Consultando CEP…';try{let rr=await api('lookup?kind=cep&value='+encodeURIComponent(c.cep));if(!hasGeo21(rr))throw Error('CEP localizado, mas sem coordenadas disponíveis. Use a busca do mapa ou informe as coordenadas.');geoCache21.set(key,{lat:rr.lat,lon:rr.lon});if(can('clients',true)){await api('record',{kind:'clients',row:{id:c.id,lat:rr.lat,lon:rr.lon,geoSource:'cep'}});await refresh()}}catch(e){if(!geoCache21.has(key))geoCache21.set(key,{error:e.message})}finally{geoPending21.delete(key);if(current===c.id&&tab==='Mapa')clientPage()}};if($('#georetry21'))$('#georetry21').onclick=()=>{geoCache21.delete(key);run()};if(!geoCache21.has(key))run()}
+ if(tab==='Mapa'&&!$('#routeMap30')&&!hasGeo21(c)&&c.cep){let key=c.id+':'+c.cep;let run=async()=>{if(geoPending21.has(key))return;geoPending21.add(key);let el=$('#geo21');if(el)el.textContent='Consultando CEP…';try{let rr=await api('lookup?kind=cep&value='+encodeURIComponent(c.cep));if(!hasGeo21(rr))throw Error('CEP localizado, mas sem coordenadas disponíveis. Use a busca do mapa ou informe as coordenadas.');geoCache21.set(key,{lat:rr.lat,lon:rr.lon});if(can('clients',true)){await api('record',{kind:'clients',row:{id:c.id,lat:rr.lat,lon:rr.lon,geoSource:'cep'}});await refresh()}}catch(e){if(!geoCache21.has(key))geoCache21.set(key,{error:e.message})}finally{geoPending21.delete(key);if(current===c.id&&tab==='Mapa')clientPage()}};if($('#georetry21'))$('#georetry21').onclick=()=>{geoCache21.delete(key);run()};if(!geoCache21.has(key))run()}
  bind();
 };
 const navSymbols21={dashboard:'▦',clients:'♙',tickets:'☏',os:'▤',calendar:'▧',tasks:'☷',maintenance:'⚒',visits:'⌖',knowledge:'▩',quotes:'＄',orders:'▱',sales:'◈',products:'⬡',stockmoves:'⇄',inventories:'☑',equipment:'▥',suppliers:'♧',receivables:'↙',payables:'↗',monthly:'◷',contracts:'✎',machines:'▣',systems:'⌘',inactive:'♥',map:'◎',employees:'♟',punches:'◴',notes:'✐',houses:'⌂',versions:'↻',terminaltypes:'▨',remoteproviders:'↔',categories:'◫',accountants:'∑',resellers:'♢',company:'⚙',users:'♚',audit:'✓',backup:'☁',boletos:'▬'};
 
 /* 0.3.0 — support, access, company, contracts and operational timekeeping */
-const AC_VERSION='0.6.21';
+const AC_VERSION='0.6.22';
 const permissionNames30={clients:'Clientes, máquinas e contratos',support:'Atendimentos, visitas, OS e conhecimento',stock:'Estoque e compras',commercial:'Vendas e orçamentos',finance:'Financeiro e cobranças',staff:'Funcionários e ponto',catalog:'Cadastros auxiliares',settings:'Configurações',notes:'Notas internas'};
 const empRows30=()=>rows('employees').length?rows('employees'):rows('employeeDirectory');
 const emp30=id=>empRows30().find(e=>e.id===id);
@@ -229,10 +280,52 @@ function contractPage30(){$('#main').innerHTML=head('Contratos e mensalidades','
 const prevFinancial30=financial;financial=c=>prevFinancial30(c).replace('Mensalidades</h2>','Planos anteriores</h2>')+panel('Contratos e mensalidades',table('contracts',rows('contracts').filter(r=>r.client===c.id)),btn('+ Contrato','new:contracts','primary'));
 function pointReport30(){let now=today();$('#main').innerHTML=head('Espelho de ponto','Relatório interno de marcações por período')+panel('Filtros','<div class="filters"><label>Funcionário<select id="pemp30"><option value="">Todos</option>'+empRows30().map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+'</option>').join('')+'</select></label><label>Início<input type="date" id="pstart30" value="'+now.slice(0,7)+'-01"></label><label>Fim<input type="date" id="pend30" value="'+now+'"></label><button id="pprint30">Imprimir relatório</button></div><p class="muted">Controle interno experimental; não substitui sistema de ponto fiscal homologado.</p>')+panel('Marcações','<div id="pointrows30"></div>');let get=()=>rows('punches').filter(r=>(!$('#pemp30').value||r.technician===$('#pemp30').value)&&r.date>=$('#pstart30').value&&r.date<=$('#pend30').value).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));let update=()=>{$('#pointrows30').innerHTML=table('punches',get(),false)};['pemp30','pstart30','pend30'].forEach(id=>$('#'+id).onchange=update);$('#pprint30').onclick=()=>printWindow('Espelho interno de ponto','<h2>'+esc(brand.trade||brand.name)+'</h2><p>Espelho interno de marcações · '+esc($('#pstart30').value)+' a '+esc($('#pend30').value)+'</p>'+table('punches',get(),false)+'<p>Conferência do funcionário: ________________________</p>');update()}
 const previousDraw30=draw;draw=()=>{if(!current&&view==='tickets')return ticketsPage30();if(!current&&view==='profiles')return profilesPage30();if(!current&&['contracts','monthly'].includes(view))return contractPage30();if(!current&&view==='pointReport')return pointReport30();previousDraw30();if(!current&&view==='company'){let p=$('#main .panel');if(p){let groups=[['Identificação',['name','trade','cnpj','ie','phone','email']],['Endereço',['cep','address','city','state','lat','lon']],['Aparência',['accent','pageBackground','nav','navHover','navActive','navText','navActiveText']],['Operação',['laborMode','travelMode','osPrint','location','timeclock']],['Financeiro',['pixKey','pixName','pixCity']],['Backup',['backupFolder','hours','keep']]];p.innerHTML='<div class="panelhead"><h2>Empresa e operação</h2>'+btn('Editar','edit:company:company','primary')+'</div>'+groups.map(([t,keys])=>'<section class="client-section"><h3>'+t+'</h3><div class="details">'+keys.map(key=>{let f=schemas.company.fields.find(f=>f.key===key),v=brand[key]||defaults[key]||'—';return '<div class="detail"><small>'+esc(f?.label||key)+'</small>'+(f?.type==='color'?'<span class="swatch30" style="background:'+esc(/^#[0-9a-f]{6}$/i.test(v)?v:'#ffffff')+'"></span> ':'')+esc(v)+'</div>'}).join('')+'</div></section>').join('');bind()}}};
-const mapBefore30=clientMap;clientMap=c=>{let html=mapBefore30(c);if(hasGeo21(c)&&hasGeo21(brand)){let route='https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route='+encodeURIComponent(brand.lat+','+brand.lon+';'+c.lat+','+c.lon);html='<section class="panel"><div class="panelhead"><h2>Rota da sede ao cliente</h2><a class="systemurl30" href="'+esc(route)+'" target="_blank" rel="noopener">Abrir rota ↗</a><a class="wa30" href="https://wa.me/?text='+encodeURIComponent('Rota até '+c.name+'\n'+route)+'" target="_blank" rel="noopener">Compartilhar rota no WhatsApp</a></div><p id="routeinfo30" class="muted">Calculando rota...</p><div id="routeMap30" class="route-map30"></div></section>'}return html};
+const mapBefore30=clientMap;
+function routeAddress82(c){return [c.address,c.district,c.city,c.state,c.cep,'Brasil'].filter(Boolean).join(', ')}
+function routeDestination82(c){return hasGeo21(c)&&c.geoSource!=='cep'?Number(c.lat)+','+Number(c.lon):[c.address,c.city,c.cep].some(Boolean)?routeAddress82(c):hasGeo21(c)?Number(c.lat)+','+Number(c.lon):''}
+function externalRoutes82(c,b){
+ const origin=routeDestination82(b),destination=routeDestination82(c);
+ if(!destination)return {};
+ const google='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(destination)+(origin?'&origin='+encodeURIComponent(origin):'');
+ const waze='https://www.waze.com/ul?navigate=yes&'+(hasGeo21(c)&&c.geoSource!=='cep'?'ll='+encodeURIComponent(destination):'q='+encodeURIComponent(destination));
+ const osm=hasGeo21(c)&&hasGeo21(b)?'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route='+encodeURIComponent(b.lat+','+b.lon+';'+c.lat+','+c.lon):'';
+ return {google,waze,osm};
+}
+clientMap=c=>{
+ let urls=externalRoutes82(c,brand);if(!urls.google)return mapBefore30(c);
+ return '<section class="panel"><div class="panelhead"><h2>Rota da sede ao cliente</h2></div><p>'+esc(routeAddress82(c))+'</p><div class="row"><a class="button" href="'+esc(urls.google)+'" target="_blank" rel="noopener">Google Maps</a><a class="button" href="'+esc(urls.waze)+'" target="_blank" rel="noopener">Waze (localização atual)</a>'+(urls.osm?'<a class="button" href="'+esc(urls.osm)+'" target="_blank" rel="noopener">OpenStreetMap</a>':'')+'<a class="button" href="https://wa.me/?text='+encodeURIComponent('Rota até '+c.name+'\n'+urls.google)+'" target="_blank" rel="noopener">Compartilhar rota</a><button type="button" id="retryRoute82">Recalcular</button></div><p id="routeinfo30" class="muted">Calculando rota...</p><div id="routeMap30" class="route-map30"></div></section>';
+};
 let leaf30=null;
-function loadLeaf30(){if(window.L)return Promise.resolve(window.L);if(leaf30)return leaf30;leaf30=new Promise((ok,no)=>{let css=document.createElement('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';css.crossOrigin='anonymous';document.head.append(css);let s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';s.integrity='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';s.crossOrigin='anonymous';s.onload=()=>ok(window.L);s.onerror=()=>{leaf30=null;no(Error('Mapa indisponível'))};document.head.append(s)});return leaf30}
-const cpRoute30=clientPage;clientPage=()=>{cpRoute30();if(tab!=='Mapa'||!$('#routeMap30'))return;let host=$('#routeMap30'),info=$('#routeinfo30'),cid=current;Promise.all([api('route?client='+encodeURIComponent(cid)),loadLeaf30()]).then(([r,L])=>{if(!host.isConnected)return;let map=L.map(host);let base=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',referrerPolicy:'strict-origin-when-cross-origin'});base.on('tileerror',()=>{if(map.hasLayer(base)){map.removeLayer(base);let t=document.createElement('p');t.className='mapwarn40';t.textContent='Mapa-base indisponível. Traçado esquemático preservado; use Abrir rota para navegar.';host.parentElement.append(t)}});base.addTo(map);let line=L.geoJSON(r.geometry,{style:{color:'#3377e8',weight:5}}).addTo(map);let c=by('clients',cid);L.marker([Number(brand.lat),Number(brand.lon)]).addTo(map).bindPopup('Sede');L.marker([Number(c.lat),Number(c.lon)]).addTo(map).bindPopup('Cliente');map.fitBounds(line.getBounds(),{padding:[20,20]});info.textContent=(r.distance/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' km · aproximadamente '+Math.round(r.duration/60)+' min de carro'}).catch(e=>{if(host.isConnected){info.textContent=e.message+' Utilize Abrir rota ou compartilhar.';host.innerHTML='<iframe class="mapframe" title="Localização do cliente" src="https://www.openstreetmap.org/export/embed.html?bbox='+[Number(by('clients',cid).lon)-.012,Number(by('clients',cid).lat)-.007,Number(by('clients',cid).lon)+.012,Number(by('clients',cid).lat)+.007].join('%2C')+'&layer=mapnik&marker='+by('clients',cid).lat+'%2C'+by('clients',cid).lon+'"></iframe>'}})};
+function loadLeaf30(){
+ if(window.L)return Promise.resolve(window.L);if(leaf30)return leaf30;
+ leaf30=new Promise((ok,no)=>{let css=document.createElement('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';css.crossOrigin='anonymous';document.head.append(css);let s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';s.integrity='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';s.crossOrigin='anonymous';
+ let timer=setTimeout(()=>{s.remove();leaf30=null;no(Error('Biblioteca do mapa indisponível'))},8000);
+ s.onload=()=>{clearTimeout(timer);window.L?ok(window.L):no(Error('Biblioteca do mapa indisponível'))};s.onerror=()=>{clearTimeout(timer);s.remove();leaf30=null;no(Error('Biblioteca do mapa indisponível'))};document.head.append(s)});
+ return leaf30;
+}
+const cpRoute30=clientPage;
+clientPage=()=>{
+ cpRoute30();if(tab!=='Mapa'||!$('#routeMap30'))return;
+ let host=$('#routeMap30'),info=$('#routeinfo30'),retry=$('#retryRoute82'),cid=current,map=null,busy=false;
+ function fallback(c){host.innerHTML='';if(hasGeo21(c)){let lat=Number(c.lat),lon=Number(c.lon);host.innerHTML='<iframe class="mapframe" title="Localização do cliente" src="https://www.openstreetmap.org/export/embed.html?bbox='+[lon-.012,lat-.007,lon+.012,lat+.007].join('%2C')+'&layer=mapnik&marker='+lat+'%2C'+lon+'"></iframe>'}else{host.hidden=true}}
+ async function calculate(){
+  if(busy)return;busy=true;retry.disabled=true;host.hidden=false;info.textContent='Calculando rota...';if(map){map.remove();map=null}host.innerHTML='';
+  try{
+   let r=await api('route?client='+encodeURIComponent(cid));if(!host.isConnected)return;
+   let summary=(r.distance/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' km · aproximadamente '+Math.round(r.duration/60)+' min de carro'+(r.approximate?' · Coordenadas aproximadas pelo CEP; confira o endereço.':'');
+   info.textContent=summary;
+   try{
+    let L=await loadLeaf30();if(!host.isConnected)return;
+    map=L.map(host);let base=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors · <a href="https://www.openstreetmap.org/fixthemap">Corrigir mapa</a>',referrerPolicy:'strict-origin-when-cross-origin'});
+    base.on('tileerror',()=>{if(map?.hasLayer(base)){map.removeLayer(base);info.textContent=summary+' · Mapa-base indisponível; traçado preservado.'}});
+    base.addTo(map);let line=L.geoJSON(r.geometry,{style:{color:'#3377e8',weight:5}}).addTo(map);
+    L.marker(r.origin).addTo(map).bindPopup('Sede');L.marker(r.destination).addTo(map).bindPopup('Cliente');map.fitBounds(line.getBounds(),{padding:[20,20]});
+   }catch(e){if(!host.isConnected)return;if(map){map.remove();map=null}info.textContent=summary+' · Não foi possível carregar o mapa visual. Abra a rota externa.';fallback({lat:r.destination[0],lon:r.destination[1]})}
+  }catch(e){if(host.isConnected){info.textContent=e.message;fallback(by('clients',cid)||{})}}
+  finally{busy=false;retry.disabled=false}
+ }
+ retry.onclick=calculate;calculate();
+};
 
 document.addEventListener('click',e=>{let a=e.target.closest?.('#files a[href^="/api/file/"]');if(a&&/\.pfx/i.test(a.parentElement.textContent)){e.preventDefault();e.stopImmediatePropagation();downloadCert30(a.getAttribute('href').split('/').pop())}},true);
 const bindGeo30=bind;bind=()=>{bindGeo30();document.querySelectorAll('[data-brasil="cnpj"]').forEach(b=>{let f=b.closest('form');if(!f?.elements.lat||!f?.elements.lon||!f?.elements.cep)return;let click=b.onclick;b.onclick=async()=>{let before=f.elements.cep.value;await click?.();let cep=f.elements.cep.value;if(!cep||((f.elements.lat.value&&f.elements.lon.value)&&before===cep))return;try{let g=await api('lookup?kind=cep&value='+encodeURIComponent(cep));if(g.lat!=null&&g.lon!=null){f.elements.lat.value=g.lat;f.elements.lon.value=g.lon}}catch{}}})};

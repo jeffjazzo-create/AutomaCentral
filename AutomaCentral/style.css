@@ -87,3 +87,9 @@
 #netnodes60{pointer-events:none}#netnodes60 .netnode60{pointer-events:auto}
 #itemlist .osline{grid-template-columns:minmax(185px,2fr) minmax(90px,1fr) minmax(100px,1fr) minmax(65px,.6fr) minmax(80px,.8fr) minmax(75px,.7fr) minmax(120px,1fr) 32px}
 @media(max-width:900px){#itemlist .osline{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Configuração de periféricos por terminal */
+.peripheral-row82{border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:8px;background:var(--white)}
+.peripheral-remove82{margin-top:8px}
+.peripherals82 [hidden]{display:none!important}
+.netnode60 small{max-width:140px;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
