@@ -1,0 +1,40 @@
+name: AutomaCentral 0.6.27 — instalador Windows
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-0.6.27.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar ferramentas e recuperar runtime do instalador anterior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis p7zip-full
+          gh release download v0.6.26 -p AutomaCentral-Setup-0.6.26-x64.exe -D /tmp
+          echo '64e25211d3cadf9ced7200a7e4991db0bbd3585994be5a2b21096e2fca70a029  /tmp/AutomaCentral-Setup-0.6.26-x64.exe' | sha256sum -c -
+          7z x -y /tmp/AutomaCentral-Setup-0.6.26-x64.exe -owinbuild/payload
+          rm -rf 'winbuild/payload/$PLUGINSDIR'
+          rm -f winbuild/payload/Desinstalar.exe
+          for f in upgrade.js operations71.js server.py os_tools.py NOTAS-0.6.27.md; do cp "AutomaCentral/$f" winbuild/payload/; done
+          test -f winbuild/payload/AutomaCentral.exe
+          test -f winbuild/payload/python/python.exe
+      - name: Compilar e verificar instalador
+        working-directory: winbuild
+        run: |
+          makensis -V2 setup.nsi
+          7z t ../AutomaCentral-Setup-0.6.27-x64.exe
+          7z x -so ../AutomaCentral-Setup-0.6.27-x64.exe upgrade.js | grep -F "AC_VERSION='0.6.27'"
+          cd ..
+          sha256sum AutomaCentral-Setup-0.6.27-x64.exe > SHA256SUMS-0.6.27
+      - name: Publicar pré-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.6.27 AutomaCentral-Setup-0.6.27-x64.exe SHA256SUMS-0.6.27 --target "$GITHUB_SHA" --title "AutomaCentral 0.6.27 — Pix da empresa e checklists na OS" --notes-file AutomaCentral/NOTAS-0.6.27.md --prerelease

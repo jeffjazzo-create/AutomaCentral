@@ -126,12 +126,16 @@ def field(tag,value):
 
 def static_pix(config,amount,reference):
     import unicodedata
-    key=str(config.get('pixKey','')).strip()
+    key=str(config.get('pixKey') or '').strip()
+    if re.fullmatch(r'\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}',key):
+        key=re.sub(r'\D','',key)
+    elif re.fullmatch(r'\+[\d ()-]+',key):
+        key='+'+re.sub(r'\D','',key)
     if not key or not re.fullmatch(r'(?:\+?\d{10,15}|[A-Za-z0-9.!#$%&\x27*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})',key) or len(key)>77:raise ValueError('Configure uma chave Pix válida na empresa')
     def clean(s,n):
         s=unicodedata.normalize('NFKD',str(s)).encode('ascii','ignore').decode().upper()
         return re.sub(r'[^A-Z0-9 .-]','',s)[:n].strip()
-    receiver=clean(config.get('pixName') or config.get('name',''),25);city=clean(config.get('pixCity',''),15)
+    receiver=clean(config.get('pixName') or config.get('name',''),25);city=clean(config.get('pixCity') or config.get('city') or '',15)
     if not receiver or not city:raise ValueError('Configure nome do recebedor e cidade Pix')
     amt=cash(amount)
     if amt<=0:raise ValueError('Valor Pix deve ser positivo')

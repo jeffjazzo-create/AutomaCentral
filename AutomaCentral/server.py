@@ -325,8 +325,9 @@ class Handler(BaseHTTPRequestHandler):
    if not r or r.get('status') in ('Pago','Cancelado') or (kind=='os' and r.get('paymentMode')=='Sem pagamento'):raise ValueError('Registro não elegível para Pix')
    amount=os_tools.cash(r.get('amount'))
    if kind=='receivables':amount+=os_tools.cash(r.get('interest'))-os_tools.cash(r.get('discount'))-os_tools.cash(r.get('paid'))
-   payload=os_tools.validate_pix(r['pixPayload']) if kind=='os' and r.get('pixPayload') else os_tools.static_pix(company(),amount,kind+':'+r['id'])
-   if q.get('text',[''])[0]=='1':return self.reply({'payload':payload,'amount':str(amount),'type':'Dinâmico importado' if r.get('pixPayload') else 'Estático com valor'})
+   cfg=company();imported=kind=='os' and not str(cfg.get('pixKey') or '').strip() and bool(r.get('pixPayload'))
+   payload=os_tools.validate_pix(r['pixPayload']) if imported else os_tools.static_pix(cfg,amount,kind+':'+r['id'])
+   if q.get('text',[''])[0]=='1':return self.reply({'payload':payload,'amount':str(amount),'type':'Dinâmico importado' if imported else 'Estático com valor'})
    return self.reply(os_tools.qr_render(payload),typ='image/svg+xml')
   if p=='/api/fiscal':
    if not (access.can(a,'clients') or access.can(a,'support')):raise PermissionError('Sem acesso aos dados fiscais')
@@ -938,7 +939,7 @@ class Handler(BaseHTTPRequestHandler):
      osid=d.get('os') or ''
      if osid:
       o=get(c,'os',osid)
-      if not o or o.get('client')!=cid or (o.get('technician') and o['technician']!=emp):raise ValueError('OS não corresponde ao cliente/técnico')
+      if not o or o.get('status')=='Cancelado' or o.get('client')!=cid or (o.get('technician') and o['technician']!=emp):raise ValueError('OS cancelada ou não corresponde ao cliente/técnico')
      r=save(c,'fieldruns',{'os':osid,'name':t['name'],'client':cid,'technician':emp,'template':t['id'],'sections':t['sections'],'answers':{},'status':'Pendente','date':commerce.today()})
     else:
      r=get(c,'fieldruns',d['id'])
@@ -1528,9 +1529,12 @@ class Handler(BaseHTTPRequestHandler):
       tracking.stop(c,old,save)
       if old.get('tracking'):row['tracking']=old['tracking']
     if k=='os':
+     selected_templates=row.pop('checklistTemplateIds',[])
+     if not isinstance(selected_templates,list) or len(selected_templates)>100 or any(not isinstance(t,str) for t in selected_templates):raise ValueError('Seleção de checklists inválida')
      row.pop('ticket',None)
      if old and old.get('ticket') and row.get('client',old.get('client'))!=old.get('client'):raise ValueError('Cliente da OS vinculada não pode ser alterado')
      if old and any(u.get('os')==id and u.get('status')=='Consumido' for u in records(c,'kituses')) and (d.get('action')=='delete' or row.get('status')=='Cancelado' or row.get('technician',old.get('technician'))!=old.get('technician')):raise ValueError('Estorne o consumo do kit antes de cancelar, excluir ou trocar o técnico')
+     if old and any(x.get('os')==id for x in records(c,'fieldruns')) and any(row.get(f,old.get(f))!=old.get(f) for f in ('client','technician')):raise ValueError('OS com checklist vinculado: cliente e técnico não podem ser alterados')
      row.pop('signature',None)
      if old and old.get('signature'):raise ValueError('OS assinada protegida contra edição')
     if k in ('sales','orders','os','certissued'):
@@ -1725,6 +1729,17 @@ class Handler(BaseHTTPRequestHandler):
        if any(t.casefold()==old['name'].casefold() for t in ts):
         m['tags']=', '.join(dict.fromkeys(n if t.casefold()==old['name'].casefold() else t for t in ts));save(c,'machines',m)
     row['operator']=a['login'];row=save(c,k,{**(old or {}),**row})
+    if k=='os' and selected_templates:
+     emp=row.get('technician');cid=row.get('client')
+     if not emp or not get(c,'employees',emp) or not get(c,'clients',cid):raise ValueError('Selecione cliente e técnico responsável para vincular os checklists')
+     if not access.admin(a) and emp!=a.get('employee'):raise PermissionError('Atribuição a outro técnico restrita a administrador')
+     existing={x.get('template') for x in records(c,'fieldruns') if x.get('os')==row['id']}
+     for tid in dict.fromkeys(selected_templates):
+      if tid in existing:continue
+      t=get(c,'fieldtemplates',tid)
+      if not t:raise ValueError('Modelo de checklist inexistente')
+      run=save(c,'fieldruns',{'os':row['id'],'name':t['name'],'client':cid,'technician':emp,'template':tid,'sections':t['sections'],'answers':{},'status':'Pendente','date':commerce.today()})
+      audit(c,a,'vincular checklist à OS','fieldruns',run)
     if k=='contracts':
      if row.get('system'):
       system=get(c,'systems',row['system'])
