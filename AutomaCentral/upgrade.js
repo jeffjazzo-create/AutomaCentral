@@ -12,7 +12,7 @@ const baseTheme=theme;theme=()=>{baseTheme();for(const k of ['navHover','navActi
 const oldLogo=logo;logo=()=>/^\/company-logo(?:\?v=\d+)?$/.test(brand.logo||'')?brand.logo:oldLogo();
 let workspaceTabs=[],collapsedMenu=false,closedGroups=new Set(),menuModel=null,installPrompt=null;
 const menuKey=()=> 'ac.menu.02.'+(user?.login||'anon');
-function getMenus(){if(!menuModel){try{menuModel=JSON.parse(localStorage.getItem(menuKey())||'null')}catch{}if(!Array.isArray(menuModel))menuModel=menus.map(([g,items])=>[g,items.map(x=>x[0])]);const all=menus.flatMap(([g,items])=>items.map(x=>[g,x[0]]));let seen=new Set(menuModel.flatMap(x=>x[1]));for(let [g,k] of all)if(!seen.has(k)){let group=menuModel.find(x=>x[0]===g);if(!group){group=[g,[]];menuModel.push(group)}group[1].push(k)}}return menuModel}
+function getMenus(){if(!menuModel){try{menuModel=JSON.parse(localStorage.getItem(menuKey())||'null')}catch{}if(!Array.isArray(menuModel))menuModel=menus.map(([g,items])=>[g,items.map(x=>x[0])]);const all=menus.flatMap(([g,items])=>items.map(x=>[g,x[0]]));let seen=new Set(menuModel.flatMap(x=>x[1]));for(let [g,k] of all)if(!seen.has(k)){let group=menuModel.find(x=>x[0]===g);if(!group){group=[g,[]];menuModel.push(group)}if(k==='softwares'&&group[1].includes('versions'))group[1].splice(group[1].indexOf('versions')+1,0,k);else group[1].push(k)}}return menuModel}
 function menuEntry(k){return menus.flatMap(x=>x[1]).find(x=>x[0]===k)}
 async function storeMenus(){await api('menu',{menu:menuModel});localStorage.setItem(menuKey(),JSON.stringify(menuModel))}
 function navHtml(){return getMenus().map(([g,keys],i)=>{let shown=keys.map(menuEntry).filter(x=>x&&allowed(x[0]));if(!shown.length)return '';let hide=closedGroups.has(g);return '<button class="category-toggle" type="button" data-category="'+i+'" aria-expanded="'+!hide+'"><span>'+esc(g)+'</span><span>'+ (hide?'▸':'▾')+'</span></button><div class="navitems '+(hide?'group-closed':'')+'">'+shown.map(([k,l,icon])=>'<button title="'+esc(l)+'" class="navbtn '+(view===k?'active':'')+'" data-nav="'+k+'"><span class="nav-normal">'+icon+'</span><span class="nav-compact">'+esc(navSymbols21[k]||icon)+'</span><span class="navlabel">'+esc(l)+'</span></button>').join('')+'</div>'}).join('')}
@@ -54,7 +54,7 @@ function editOS(id){let old=id?by('os',id):null,r={attendance:'Interno',status:'
 }
 function ownLogo(kind,r){let url=r?.logoData;if(typeof url==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(url))return '<img class="systemlogo" src="'+esc(url)+'" alt="">';return ''}
 function systemLogo(m){let s=rows('systems').find(x=>x.machine===m.id&&x.logoData)||rows('systems').find(x=>x.machine===m.id);return ownLogo('systems',s)||ownLogo('versions',by('versions',s?.version))||ownLogo('houses',by('houses',s?.house||m.house))||'<span class="systemfallback">▣</span>'}
-terminal=m=>{let online=m.lastSeen&&Date.now()-Date.parse(m.lastSeen)<300000,t=m.telemetry||{};return '<article class="terminal machine-card"><header class="machine-head"><div>'+systemLogo(m)+'</div><div><h3>'+esc(m.terminal||m.name)+'</h3><p class="muted">'+esc(m.name)+'</p></div>'+agentBadge66(m)+'</header><div class="remote-list">'+[1,2].filter(i=>m['remoteId'+i]).map(i=>'<div class="remote-line"><span>'+esc(name('remoteproviders',m['remote'+i]))+'</span><code>'+esc(m['remoteId'+i])+'</code>'+btn('Copiar','copy:'+m['remoteId'+i])+btn('Acessar','remote:'+m.id+':'+i,'primary')+'</div>').join('')+(!m.remoteId1&&!m.remoteId2?'<span class="muted tiny">Nenhum acesso cadastrado</span>':'')+'</div><div class="machine-details"><span>Licença <b>'+esc(m.expiry||'Sem vencimento')+'</b></span><span>Software <b>'+esc(name('houses',m.house))+'</b></span><span>Versão <b>'+esc(m.version||'—')+'</b></span><span>Série do PDV <b>'+esc(m.pdvSerial||'—')+'</b></span><span>Ambiente <b>'+esc(m.environment||'—')+'</b></span></div>'+((t.disks||[]).map(d=>'<div class="listitem"><span>'+esc(d.type)+' '+esc(d.model)+'<br><small>'+esc(d.sizeGB)+' GB</small></span>'+badge(d.health||'Desconhecida')+'</div>').join(''))+'<div class="actions">'+btn('Gerenciar','edit:machines:'+m.id)+((user?.role==='Administrador'||perm('technical',true))?btn('Vincular Agent','enroll:'+m.id)+'<a class="button" href="/api/agent-installer">Baixar Agent</a>':'')+'</div></article>'};
+terminal=m=>{let online=m.lastSeen&&Date.now()-Date.parse(m.lastSeen)<300000,t=m.telemetry||{};return '<article class="terminal machine-card"><header class="machine-head"><div>'+systemLogo(m)+'</div><div><h3>'+esc(m.terminal||m.name)+'</h3><p class="muted">'+esc(m.name)+'</p></div>'+agentBadge66(m)+'</header><div class="remote-list">'+[1,2].filter(i=>m['remoteId'+i]).map(i=>'<div class="remote-line"><span>'+esc(name('remoteproviders',m['remote'+i]))+'</span><code>'+esc(m['remoteId'+i])+'</code>'+btn('Copiar','copy:'+m['remoteId'+i])+btn('Acessar','remote:'+m.id+':'+i,'primary')+'</div>').join('')+(!m.remoteId1&&!m.remoteId2?'<span class="muted tiny">Nenhum acesso cadastrado</span>':'')+'</div><div class="machine-details"><span>Licença <b>'+esc(m.expiry||'Sem vencimento')+'</b></span><span>Software <b>'+esc(name('houses',m.house))+'</b></span><span>Versão <b>'+esc(by('versions',m.versionId)?.name||m.version||'—')+'</b></span>'+(m.version&&by('versions',m.versionId)?'<span>Release / build <b>'+esc(m.version)+'</b></span>':'')+'<span>Série do PDV <b>'+esc(m.pdvSerial||'—')+'</b></span><span>Ambiente <b>'+esc(m.environment||'—')+'</b></span></div>'+((t.disks||[]).map(d=>'<div class="listitem"><span>'+esc(d.type)+' '+esc(d.model)+'<br><small>'+esc(d.sizeGB)+' GB</small></span>'+badge(d.health||'Desconhecida')+'</div>').join(''))+'<div class="actions">'+btn('Gerenciar','edit:machines:'+m.id)+((user?.role==='Administrador'||perm('technical',true))?btn('Vincular Agent','enroll:'+m.id)+'<a class="button" href="/api/agent-installer">Baixar Agent</a>':'')+'</div></article>'};
 const edit2=edit;edit=(k,id)=>{edit2(k,id);if(id&&['houses','versions','systems'].includes(k)&&can(k,true)){let r=by(k,id);$('.modalbody')?.insertAdjacentHTML('afterbegin','<div class="row system-preview">'+ownLogo(k,r)+'<button type="button" id="entitylogo">Alterar logo do sistema</button></div>');$('#entitylogo').onclick=()=>{let input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.onchange=async()=>{try{let f=input.files[0];if(!f||f.size>2000000)throw Error('Imagem até 2 MB');let b64=await new Promise((ok,no)=>{let rd=new FileReader();rd.onload=()=>ok(rd.result.split(',')[1]);rd.onerror=no;rd.readAsDataURL(f)});await api('logo',{kind:k,id,data:b64});await refresh();draw();close();edit(k,id);toast('Logo salvo')}catch(e){err(e)}};input.click()}}};
 schemas.systems.cols.unshift('logo');const oldValue=value;value=(k,r,key)=>{if(k==='systems'&&key==='logo')return ownLogo(k,r)||ownLogo('versions',by('versions',r.version))||ownLogo('houses',by('houses',r.house))||'—';const v=oldValue(k,r,key);return key==='name'&&['houses','versions','systems'].includes(k)?'<span class="row">'+ownLogo(k,r)+v+'</span>':v};
 function saldo(r){return Math.max(0,Number(r.amount||0)+Number(r.interest||0)-Number(r.discount||0)-Number(r.paid||0))}
@@ -108,14 +108,14 @@ const readLogo21=async file=>{if(!file||file.size>2000000)throw Error('Imagem at
 // Configuração de periféricos: listas independentes, com leitura dos cadastros anteriores.
 const scalePrograms82=['MGV5','MGV6','MGV7','Smart Filizola','Urano','Balmak','UPX','Triunfo','Ramuza','SMAK','Elgin','Outros'];
 const peripheralFields82={
- printers:[['printer','Fabricante'],['printerModel','Modelo'],['printerSerial','Número de série'],['printerConnection','Comunicação / porta'],['ip','IP']],
+ printers:[['printerName','Nome da impressora no Windows'],['printerShare','Compartilhamento / nome de rede'],['printer','Fabricante'],['printerModel','Modelo'],['printerSerial','Número de série'],['printerConnection','Comunicação / porta'],['ip','IP']],
  pdvScales:[['scale','Modelo / fabricante'],['scalePort','Porta'],['scaleConnection','Comunicação'],['scaleSpeed','Velocidade'],['serial','Número de série'],['ip','IP']],
  scalePrograms:[['program','Programa'],['other','Nome do programa'],['notes','Observações']]
 };
 function peripheralRows82(r,k){
  if(Array.isArray(r[k]))return r[k];
  if(k==='scalePrograms')return [];
- let legacy=Object.fromEntries(peripheralFields82[k].filter(([f])=>f!=='ip'&&f!=='serial').map(([f])=>[f,r[f]||'']));
+ let legacy=Object.fromEntries(peripheralFields82[k].filter(([f])=>!['ip','serial','printerName','printerShare'].includes(f)).map(([f])=>[f,r[f]||'']));
  return Object.values(legacy).some(Boolean)?[legacy]:[];
 }
 function peripheralSection82(k,title,add){
@@ -152,6 +152,14 @@ function collectPeripherals82(form){
  }
  return result;
 }
+function softwareSection83(r,w){
+ let selected=new Set(r.softwareIds||[]),list=rows('softwares').slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+ return '<section class="form-section"><h3>Softwares complementares</h3><p class="muted">Programas instalados neste terminal, sem vínculo com licenças ou contratos.</p>'+(!list.length?'<p class="muted">Cadastre os programas no menu Cadastros → Softwares.</p>':'<label>Buscar software<input id="softwareSearch83" placeholder="Nome ou versão"></label><div class="software-list83">'+list.map(s=>'<label class="software-choice83" data-software-search="'+esc(norm([s.name,s.release].filter(Boolean).join(' ')))+'"><input type="checkbox" data-software83="'+esc(s.id)+'" '+(selected.has(s.id)?'checked ':'')+(w?'':'disabled')+'><span>'+esc(s.name)+(s.release?' · '+esc(s.release):'')+'</span></label>').join('')+'</div>')+'</section>';
+}
+function setupSoftware83(form){
+ let search=form.querySelector('#softwareSearch83');if(search)search.oninput=()=>form.querySelectorAll('[data-software-search]').forEach(el=>el.hidden=!el.dataset.softwareSearch.includes(norm(search.value)));
+}
+function collectSoftware83(form){return [...form.querySelectorAll('[data-software83]:checked')].map(el=>el.dataset.software83)}
 const prevEdit21=edit;
 edit=(k,id)=>{
  if(!['clients','machines','houses','versions','systems'].includes(k))return prevEdit21(k,id);
@@ -161,11 +169,11 @@ edit=(k,id)=>{
  if(k==='machines'){
  let parts=[['Identificação e sistema',['client','terminal','pdvSerial','name','environment','type','house','versionId','version']],['Licenciamento',['license','customLicense','expiry']],['Acesso remoto',['remote1','remoteId1','remote2','remoteId2','url']],['Computador',['ip','os','cpu','ram','storage','diskSerial','keyboard','origin','touchMonitor']]];
  let html=parts.map(([t,keys])=>sections21(t,keys,k,r)).join('')
-  +peripheralSection82('printers','Impressoras','Impressora')+peripheralSection82('pdvScales','Balanças de PDV','Balança')+peripheralSection82('scalePrograms','Programas de balança','Programa')
+  +softwareSection83(r,w)+peripheralSection82('printers','Impressoras','Impressora')+peripheralSection82('pdvScales','Balanças de PDV','Balança')+peripheralSection82('scalePrograms','Programas de balança','Programa')
   +sections21('Scanner',['scannerModel','scannerPort'],k,r)+sections21('TEF',['tefOperator','tefPinpad','tefPort','tefTerminal','tefServer','tefNotes'],k,r)+sections21('Gaveta',['drawerModel','drawerConnection'],k,r)+sections21('Maquininha / outros',['provider','model','tags','notes'],k,r);
  if(r.telemetry)html+='<details><summary>Diagnóstico do Agent</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.telemetry,null,2))+'</pre></details>';
- modal(title,html,w?async form=>save21({...form,...collectPeripherals82($('#modalform'))}):null);
- setupPeripherals82($('#modalform'),r,w);
+ modal(title,html,w?async form=>save21({...form,...collectPeripherals82($('#modalform')),softwareIds:collectSoftware83($('#modalform'))}):null);
+ setupPeripherals82($('#modalform'),r,w);setupSoftware83($('#modalform'));
  return;
  }
  if(k==='clients'){
@@ -181,7 +189,7 @@ const tags21=m=>String(m.tags||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Bool
 terminal=m=>{
  let online=m.lastSeen&&Date.now()-Date.parse(m.lastSeen)<300000,t=m.telemetry||{},house=by('houses',m.house),logo=systemLogo(m),houseLogo=ownLogo('houses',house);if(houseLogo&&houseLogo!==logo)logo='<span class="dual-logo">'+logo+houseLogo+'</span>';
  let rem=[1,2].filter(i=>m['remoteId'+i]).map(i=>{let p=by('remoteproviders',m['remote'+i]),code=m['remoteId'+i],url=String(p?.template||'').replace('{id}',encodeURIComponent(code)),ok=/^(anydesk:|hoptodesk:|https:\/\/)/i.test(url);return '<div class="remote-line"><span>'+esc(p?.name||'Acesso '+i)+'</span>'+(ok?'<a class="remote-id" href="'+esc(url)+'" title="Abrir acesso remoto" rel="noopener noreferrer">'+esc(code)+' ↗</a>':'<code>'+esc(code)+'</code>')+'<button type="button" class="copy21" data-copy21="'+esc(code)+'" title="Copiar ID">▣</button></div>'}).join('');
- return '<article class="terminal machine-card"><header class="machine-head"><div>'+logo+'</div><div><h3>'+esc(m.terminal||m.name)+'</h3><p class="muted">'+esc(m.name)+'</p></div>'+agentBadge66(m)+'</header><div class="remote-list">'+(rem||'<span class="muted tiny">Nenhum acesso cadastrado</span>')+'</div><div class="machine-details"><span>Licença <b>'+esc(m.expiry||'Sem vencimento')+'</b></span><span>Software <b>'+esc(name('houses',m.house))+'</b></span><span>Versão <b>'+esc(m.version||'—')+'</b></span><span>Série do PDV <b>'+esc(m.pdvSerial||'—')+'</b></span><span>Ambiente <b>'+esc(m.environment||'—')+'</b></span></div><div class="machine-tags">'+tags21(m).map(tag=>'<span>'+esc(tag)+'</span>').join('')+'</div>'+((t.disks||[]).map(d=>'<div class="listitem"><span>'+esc(d.type)+' '+esc(d.model)+'<br><small>'+esc(d.sizeGB)+' GB</small></span>'+badge(d.health||'Desconhecida')+'</div>').join(''))+'<div class="actions">'+btn('Gerenciar','edit:machines:'+m.id)+((user?.role==='Administrador'||perm('technical',true))?btn('Vincular Agent','enroll:'+m.id)+'<a class="button" href="/api/agent-installer">Baixar Agent</a>':'')+'</div></article>';
+ return '<article class="terminal machine-card"><header class="machine-head"><div>'+logo+'</div><div><h3>'+esc(m.terminal||m.name)+'</h3><p class="muted">'+esc(m.name)+'</p></div>'+agentBadge66(m)+'</header><div class="remote-list">'+(rem||'<span class="muted tiny">Nenhum acesso cadastrado</span>')+'</div><div class="machine-details"><span>Licença <b>'+esc(m.expiry||'Sem vencimento')+'</b></span><span>Software <b>'+esc(name('houses',m.house))+'</b></span><span>Versão <b>'+esc(by('versions',m.versionId)?.name||m.version||'—')+'</b></span>'+(m.version&&by('versions',m.versionId)?'<span>Release / build <b>'+esc(m.version)+'</b></span>':'')+'<span>Série do PDV <b>'+esc(m.pdvSerial||'—')+'</b></span><span>Ambiente <b>'+esc(m.environment||'—')+'</b></span></div><div class="machine-tags">'+tags21(m).map(tag=>'<span>'+esc(tag)+'</span>').join('')+'</div>'+((t.disks||[]).map(d=>'<div class="listitem"><span>'+esc(d.type)+' '+esc(d.model)+'<br><small>'+esc(d.sizeGB)+' GB</small></span>'+badge(d.health||'Desconhecida')+'</div>').join(''))+'<div class="actions">'+btn('Gerenciar','edit:machines:'+m.id)+((user?.role==='Administrador'||perm('technical',true))?btn('Vincular Agent','enroll:'+m.id)+'<a class="button" href="/api/agent-installer">Baixar Agent</a>':'')+'</div></article>';
 };
 const prevBind22=bind;bind=()=>{prevBind22();document.querySelectorAll('[data-copy21]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy21);toast('ID copiado')}catch{let el=document.createElement('input');el.value=b.dataset.copy21;document.body.append(el);el.select();document.execCommand('copy');el.remove()}})};
 const origMap21=clientMap,geoPending21=new Set(),geoCache21=new Map();
@@ -195,10 +203,10 @@ clientPage=()=>{prevClient21();let c=by('clients',current);if(!c)return;
  if(tab==='Mapa'&&!$('#routeMap30')&&!hasGeo21(c)&&c.cep){let key=c.id+':'+c.cep;let run=async()=>{if(geoPending21.has(key))return;geoPending21.add(key);let el=$('#geo21');if(el)el.textContent='Consultando CEP…';try{let rr=await api('lookup?kind=cep&value='+encodeURIComponent(c.cep));if(!hasGeo21(rr))throw Error('CEP localizado, mas sem coordenadas disponíveis. Use a busca do mapa ou informe as coordenadas.');geoCache21.set(key,{lat:rr.lat,lon:rr.lon});if(can('clients',true)){await api('record',{kind:'clients',row:{id:c.id,lat:rr.lat,lon:rr.lon,geoSource:'cep'}});await refresh()}}catch(e){if(!geoCache21.has(key))geoCache21.set(key,{error:e.message})}finally{geoPending21.delete(key);if(current===c.id&&tab==='Mapa')clientPage()}};if($('#georetry21'))$('#georetry21').onclick=()=>{geoCache21.delete(key);run()};if(!geoCache21.has(key))run()}
  bind();
 };
-const navSymbols21={dashboard:'▦',clients:'♙',tickets:'☏',os:'▤',calendar:'▧',tasks:'☷',maintenance:'⚒',visits:'⌖',knowledge:'▩',quotes:'＄',orders:'▱',sales:'◈',products:'⬡',stockmoves:'⇄',inventories:'☑',equipment:'▥',suppliers:'♧',receivables:'↙',payables:'↗',monthly:'◷',contracts:'✎',machines:'▣',systems:'⌘',inactive:'♥',map:'◎',employees:'♟',punches:'◴',notes:'✐',houses:'⌂',versions:'↻',terminaltypes:'▨',remoteproviders:'↔',categories:'◫',accountants:'∑',resellers:'♢',company:'⚙',users:'♚',audit:'✓',backup:'☁',boletos:'▬'};
+const navSymbols21={dashboard:'▦',clients:'♙',tickets:'☏',os:'▤',calendar:'▧',tasks:'☷',maintenance:'⚒',visits:'⌖',knowledge:'▩',quotes:'＄',orders:'▱',sales:'◈',products:'⬡',stockmoves:'⇄',inventories:'☑',equipment:'▥',suppliers:'♧',receivables:'↙',payables:'↗',monthly:'◷',contracts:'✎',machines:'▣',systems:'⌘',inactive:'♥',map:'◎',employees:'♟',punches:'◴',notes:'✐',houses:'⌂',versions:'↻',softwares:'▣',terminaltypes:'▨',remoteproviders:'↔',categories:'◫',accountants:'∑',resellers:'♢',company:'⚙',users:'♚',audit:'✓',backup:'☁',boletos:'▬'};
 
 /* 0.3.0 — support, access, company, contracts and operational timekeeping */
-const AC_VERSION='0.6.22';
+const AC_VERSION='0.6.23';
 const permissionNames30={clients:'Clientes, máquinas e contratos',support:'Atendimentos, visitas, OS e conhecimento',stock:'Estoque e compras',commercial:'Vendas e orçamentos',finance:'Financeiro e cobranças',staff:'Funcionários e ponto',catalog:'Cadastros auxiliares',settings:'Configurações',notes:'Notas internas'};
 const empRows30=()=>rows('employees').length?rows('employees'):rows('employeeDirectory');
 const emp30=id=>empRows30().find(e=>e.id===id);
@@ -282,18 +290,29 @@ function pointReport30(){let now=today();$('#main').innerHTML=head('Espelho de p
 const previousDraw30=draw;draw=()=>{if(!current&&view==='tickets')return ticketsPage30();if(!current&&view==='profiles')return profilesPage30();if(!current&&['contracts','monthly'].includes(view))return contractPage30();if(!current&&view==='pointReport')return pointReport30();previousDraw30();if(!current&&view==='company'){let p=$('#main .panel');if(p){let groups=[['Identificação',['name','trade','cnpj','ie','phone','email']],['Endereço',['cep','address','city','state','lat','lon']],['Aparência',['accent','pageBackground','nav','navHover','navActive','navText','navActiveText']],['Operação',['laborMode','travelMode','osPrint','location','timeclock']],['Financeiro',['pixKey','pixName','pixCity']],['Backup',['backupFolder','hours','keep']]];p.innerHTML='<div class="panelhead"><h2>Empresa e operação</h2>'+btn('Editar','edit:company:company','primary')+'</div>'+groups.map(([t,keys])=>'<section class="client-section"><h3>'+t+'</h3><div class="details">'+keys.map(key=>{let f=schemas.company.fields.find(f=>f.key===key),v=brand[key]||defaults[key]||'—';return '<div class="detail"><small>'+esc(f?.label||key)+'</small>'+(f?.type==='color'?'<span class="swatch30" style="background:'+esc(/^#[0-9a-f]{6}$/i.test(v)?v:'#ffffff')+'"></span> ':'')+esc(v)+'</div>'}).join('')+'</div></section>').join('');bind()}}};
 const mapBefore30=clientMap;
 function routeAddress82(c){return [c.address,c.district,c.city,c.state,c.cep,'Brasil'].filter(Boolean).join(', ')}
-function routeDestination82(c){return hasGeo21(c)&&c.geoSource!=='cep'?Number(c.lat)+','+Number(c.lon):[c.address,c.city,c.cep].some(Boolean)?routeAddress82(c):hasGeo21(c)?Number(c.lat)+','+Number(c.lon):''}
+function verifiedGeo83(c){return c.geoVerified===true&&hasGeo21(c)}
+function routeDestination82(c){return [c.address,c.city,c.cep].some(Boolean)?routeAddress82(c):verifiedGeo83(c)?Number(c.lat)+','+Number(c.lon):''}
 function externalRoutes82(c,b){
  const origin=routeDestination82(b),destination=routeDestination82(c);
  if(!destination)return {};
  const google='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(destination)+(origin?'&origin='+encodeURIComponent(origin):'');
- const waze='https://www.waze.com/ul?navigate=yes&'+(hasGeo21(c)&&c.geoSource!=='cep'?'ll='+encodeURIComponent(destination):'q='+encodeURIComponent(destination));
- const osm=hasGeo21(c)&&hasGeo21(b)?'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route='+encodeURIComponent(b.lat+','+b.lon+';'+c.lat+','+c.lon):'';
+ const waze='https://www.waze.com/ul?navigate=yes&'+(verifiedGeo83(c)&&![c.address,c.city,c.cep].some(Boolean)?'ll='+encodeURIComponent(destination):'q='+encodeURIComponent(destination));
+ const osm=verifiedGeo83(c)&&verifiedGeo83(b)?'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route='+encodeURIComponent(b.lat+','+b.lon+';'+c.lat+','+c.lon):'';
  return {google,waze,osm};
 }
+function fixGeo83(k,id){
+ let r=k==='company'?brand:by('clients',id);if(!r||!can(k,true)||(k==='company'&&user.role!=='Administrador'))return toast('Sem permissão para alterar localização');
+ let q=routeAddress82(r),url='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
+ modal('Corrigir localização '+(k==='company'?'da sede':'do cliente'),'<p>'+esc(q)+'</p><p>Abra o endereço, confira o local e copie a latitude e a longitude do ponto correto. No Google Maps, clique com o botão direito sobre o ponto e copie as coordenadas.</p><a class="button" href="'+esc(url)+'" target="_blank" rel="noopener">Localizar endereço no Google Maps</a><label>Coordenadas (latitude, longitude)<input name="coordinatePair" placeholder="-23.000000, -46.000000" required value="'+(verifiedGeo83(r)?esc(r.lat+', '+r.lon):'')+'"></label><p class="muted">Não reutilize coordenadas antigas do CEP sem verificar o local. O endereço cadastrado não será alterado.</p>',async form=>{
+  let match=String(form.coordinatePair).trim().match(/^(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)$/);
+  if(!match||!hasGeo21({lat:match[1],lon:match[2]}))throw Error('Cole latitude e longitude no formato indicado.');
+  await api('record',{kind:k,row:{id:k==='company'?'company':id,lat:match[1],lon:match[2],geoSource:'manual'}});
+  await refresh();draw();toast('Localização confirmada');
+ });
+}
 clientMap=c=>{
- let urls=externalRoutes82(c,brand);if(!urls.google)return mapBefore30(c);
- return '<section class="panel"><div class="panelhead"><h2>Rota da sede ao cliente</h2></div><p>'+esc(routeAddress82(c))+'</p><div class="row"><a class="button" href="'+esc(urls.google)+'" target="_blank" rel="noopener">Google Maps</a><a class="button" href="'+esc(urls.waze)+'" target="_blank" rel="noopener">Waze (localização atual)</a>'+(urls.osm?'<a class="button" href="'+esc(urls.osm)+'" target="_blank" rel="noopener">OpenStreetMap</a>':'')+'<a class="button" href="https://wa.me/?text='+encodeURIComponent('Rota até '+c.name+'\n'+urls.google)+'" target="_blank" rel="noopener">Compartilhar rota</a><button type="button" id="retryRoute82">Recalcular</button></div><p id="routeinfo30" class="muted">Calculando rota...</p><div id="routeMap30" class="route-map30"></div></section>';
+ let urls=externalRoutes82(c,brand);
+ return '<section class="panel"><div class="panelhead"><h2>Rota da sede ao cliente</h2></div><p>'+esc(routeAddress82(c))+'</p><div class="row">'+(urls.google?'<a class="button" href="'+esc(urls.google)+'" target="_blank" rel="noopener">Google Maps</a><a class="button" href="'+esc(urls.waze)+'" target="_blank" rel="noopener">Waze (localização atual)</a><a class="button" href="https://wa.me/?text='+encodeURIComponent('Rota até '+c.name+'\n'+urls.google)+'" target="_blank" rel="noopener">Compartilhar rota</a>':'')+(urls.osm?'<a class="button" href="'+esc(urls.osm)+'" target="_blank" rel="noopener">OpenStreetMap</a>':'')+'<button type="button" id="retryRoute82">Recalcular</button>'+(can('clients',true)?'<button type="button" id="fixClientGeo83">Corrigir localização do cliente</button>':'')+(user.role==='Administrador'?'<button type="button" id="fixCompanyGeo83">Corrigir localização da sede</button>':'')+'</div><p class="tiny muted">Sede: '+(verifiedGeo83(brand)?'localização confirmada':'localização não confirmada')+' · Cliente: '+(verifiedGeo83(c)?'localização confirmada':'localização não confirmada')+'</p><p id="routeinfo30" class="muted">Calculando rota...</p><div id="routeMap30" class="route-map30"></div></section>';
 };
 let leaf30=null;
 function loadLeaf30(){
@@ -307,12 +326,12 @@ const cpRoute30=clientPage;
 clientPage=()=>{
  cpRoute30();if(tab!=='Mapa'||!$('#routeMap30'))return;
  let host=$('#routeMap30'),info=$('#routeinfo30'),retry=$('#retryRoute82'),cid=current,map=null,busy=false;
- function fallback(c){host.innerHTML='';if(hasGeo21(c)){let lat=Number(c.lat),lon=Number(c.lon);host.innerHTML='<iframe class="mapframe" title="Localização do cliente" src="https://www.openstreetmap.org/export/embed.html?bbox='+[lon-.012,lat-.007,lon+.012,lat+.007].join('%2C')+'&layer=mapnik&marker='+lat+'%2C'+lon+'"></iframe>'}else{host.hidden=true}}
+ function fallback(c){host.innerHTML='';if(verifiedGeo83(c)){let lat=Number(c.lat),lon=Number(c.lon);host.innerHTML='<iframe class="mapframe" title="Localização do cliente" src="https://www.openstreetmap.org/export/embed.html?bbox='+[lon-.012,lat-.007,lon+.012,lat+.007].join('%2C')+'&layer=mapnik&marker='+lat+'%2C'+lon+'"></iframe>'}else{host.hidden=true}}
  async function calculate(){
   if(busy)return;busy=true;retry.disabled=true;host.hidden=false;info.textContent='Calculando rota...';if(map){map.remove();map=null}host.innerHTML='';
   try{
    let r=await api('route?client='+encodeURIComponent(cid));if(!host.isConnected)return;
-   let summary=(r.distance/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' km · aproximadamente '+Math.round(r.duration/60)+' min de carro'+(r.approximate?' · Coordenadas aproximadas pelo CEP; confira o endereço.':'');
+   let summary=(r.distance/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' km · aproximadamente '+Math.round(r.duration/60)+' min de carro'+(r.approximate?' · Localização aproximada do logradouro; confira o número.':'');
    info.textContent=summary;
    try{
     let L=await loadLeaf30();if(!host.isConnected)return;
@@ -320,11 +339,11 @@ clientPage=()=>{
     base.on('tileerror',()=>{if(map?.hasLayer(base)){map.removeLayer(base);info.textContent=summary+' · Mapa-base indisponível; traçado preservado.'}});
     base.addTo(map);let line=L.geoJSON(r.geometry,{style:{color:'#3377e8',weight:5}}).addTo(map);
     L.marker(r.origin).addTo(map).bindPopup('Sede');L.marker(r.destination).addTo(map).bindPopup('Cliente');map.fitBounds(line.getBounds(),{padding:[20,20]});
-   }catch(e){if(!host.isConnected)return;if(map){map.remove();map=null}info.textContent=summary+' · Não foi possível carregar o mapa visual. Abra a rota externa.';fallback({lat:r.destination[0],lon:r.destination[1]})}
+   }catch(e){if(!host.isConnected)return;if(map){map.remove();map=null}info.textContent=summary+' · Não foi possível carregar o mapa visual. Abra a rota externa.';fallback({lat:r.destination[0],lon:r.destination[1],geoVerified:true})}
   }catch(e){if(host.isConnected){info.textContent=e.message;fallback(by('clients',cid)||{})}}
   finally{busy=false;retry.disabled=false}
  }
- retry.onclick=calculate;calculate();
+ if($('#fixClientGeo83'))$('#fixClientGeo83').onclick=()=>fixGeo83('clients',cid);if($('#fixCompanyGeo83'))$('#fixCompanyGeo83').onclick=()=>fixGeo83('company','company');retry.onclick=calculate;calculate();
 };
 
 document.addEventListener('click',e=>{let a=e.target.closest?.('#files a[href^="/api/file/"]');if(a&&/\.pfx/i.test(a.parentElement.textContent)){e.preventDefault();e.stopImmediatePropagation();downloadCert30(a.getAttribute('href').split('/').pop())}},true);
@@ -454,3 +473,16 @@ const print50=printDoc;printDoc=(k,id)=>{let r=by(k,id);if(k!=='sales'&&k!=='ord
 
 schemas.equipmenthistory={title:'Histórico de equipamentos e garantias',one:'registro',area:'clients',cols:['client','name','date','warranty','status'],fields:[client,F('name','Ocorrência / equipamento'),R('machine','Terminal','machines'),D('date','Data'),S('event','Tipo',['Substituição','Instalação','Reparo','Garantia','Retirada']),F('previous','Série / equipamento anterior'),F('serial','Série / equipamento atual'),D('warranty','Garantia até'),S('status','Situação',['Ativo','Encerrado']),note]};menus.find(g=>g[0]==='GESTÃO')[1].push(['equipmenthistory','Histórico e garantias','▣']);
 
+
+const terminal83=terminal;terminal=m=>{
+ let names=(m.softwareIds||[]).map(id=>by('softwares',id)?.name).filter(Boolean);
+ return names.length?terminal83(m).replace('<div class="machine-tags">','<div class="muted tiny software-summary83"><b>Softwares:</b> '+names.map(esc).join(', ')+'</div><div class="machine-tags">'):terminal83(m);
+};
+
+const v83=value;value=(k,r,key)=>{
+ if(k==='machines'&&key==='versionId')return esc(by('versions',r.versionId)?.name||r.version||'—');
+ if(k==='machines'&&key==='softwareNames')return esc((r.softwareIds||[]).map(id=>by('softwares',id)?.name).filter(Boolean).join(', ')||'—');
+ return v83(k,r,key);
+};
+schemas.machines.cols.splice(schemas.machines.cols.indexOf('house')+1,0,'versionId','softwareNames');
+schemas.machines.fields.push({key:'softwareNames',label:'Softwares',type:'text'});

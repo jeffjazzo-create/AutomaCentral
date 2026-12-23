@@ -4,7 +4,7 @@ LEGACY={
  'printers':('printer','printerModel','printerSerial','printerConnection'),
  'pdvScales':('scale','scalePort','scaleConnection','scaleSpeed'),
 }
-LISTS={**{k:v+('ip',)+(('serial',) if k=='pdvScales' else ()) for k,v in LEGACY.items()},'scalePrograms':('program','other','notes')}
+LISTS={**{k:v+('ip',)+(('serial',) if k=='pdvScales' else ('printerName','printerShare')) for k,v in LEGACY.items()},'scalePrograms':('program','other','notes')}
 SINGLE=('scannerModel','scannerPort','tefOperator','tefPinpad','tefPort','tefTerminal','tefServer','tefNotes','drawerModel')
 def clean(value,limit=300):
  if not isinstance(value,str) or len(value)>limit:raise ValueError('Configuração de periférico inválida ou muito extensa')

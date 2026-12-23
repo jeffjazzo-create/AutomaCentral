@@ -26,7 +26,7 @@ AREAS={k:v for v,keys in {
  'commercial':'quotes orders sales opportunities salesreturns printjobs',
  'finance':'receivables payables payments monthly paymentmethods cashmoves cashsessions dayclosings financialcategories costcenters bankaccounts banktransactions recurring salesgoals',
  'staff':'employees punches schedules scales justifications bankadjust',
- 'catalog':'houses versions terminaltypes remoteproviders categories tags',
+ 'catalog':'houses versions softwares terminaltypes remoteproviders categories tags',
  'notes':'notes',
  'settings':'company automationrules automationevents',
  'technical':'license'
@@ -82,6 +82,7 @@ def client_ref(k,r):
  return r.get('client') or (r.get('id') if k=='clients' else '')
 def public_row(k,r,a):
  r=dict(r)
+ if k in ('clients','company'):r['geoVerified']=bool(route_tools.trusted(r))
  if k=='networkmaps':
   r['nodes']=[dict(n) for n in r.get('nodes',[])]
   for n in r['nodes']:
@@ -315,10 +316,6 @@ class Handler(BaseHTTPRequestHandler):
     fields={'name':raw.get('razao_social'),'trade':raw.get('nome_fantasia'),'address':', '.join(str(x) for x in [raw.get('logradouro'),raw.get('numero')] if x),'complement':raw.get('complemento'),'district':raw.get('bairro'),'city':raw.get('municipio'),'state':raw.get('uf'),'cep':raw.get('cep'),'cnae':raw.get('cnae_fiscal_descricao'),'registration':raw.get('descricao_situacao_cadastral'),'ibge':raw.get('codigo_municipio_ibge'),'email':raw.get('email'),'phone':raw.get('ddd_telefone_1')}
    else:
     fields={'address':raw.get('street'),'district':raw.get('neighborhood'),'city':raw.get('city'),'state':raw.get('state'),'cep':raw.get('cep')}
-    try:
-     coords=raw.get('location',{}).get('coordinates',{});lat=float(coords['latitude']);lon=float(coords['longitude'])
-     if -90<=lat<=90 and -180<=lon<=180 and (lat or lon):fields.update(lat=lat,lon=lon)
-    except (TypeError,ValueError,KeyError,AttributeError):pass
    return self.reply({k:v for k,v in fields.items() if v not in (None,'')})
   if p in ('/api/os-qr','/api/pix-qr'):
    kind=q.get('kind',['os'])[0]
@@ -355,7 +352,9 @@ class Handler(BaseHTTPRequestHandler):
      out['notes']=[n for n in records(c,'notes') if access.admin(a) or n.get('operator')==a['login'] or note_target(n,a)]
      seen={x['note']:x['version'] for x in c.execute('SELECT note,version FROM note_seen WHERE login=?',(a['login'],))}
      out['noteAlerts']=[n for n in out['notes'] if n.get('status')!='Concluído' and note_target(n,a) and n.get('operator')!=a['login'] and seen.get(n['id'])!=n.get('updated')]
-    if access.can(a,'clients'):out['tags']=records(c,'tags')
+    if access.can(a,'clients'):
+     out['tags']=records(c,'tags')
+     if 'softwares' not in out:out['softwares']=[{key:r.get(key,'') for key in ('id','name','release')} for r in records(c,'softwares')]
     if access.can(a,'support') or access.can(a,'clients') or access.can(a,'notes') or a.get('employee'):
      out['employeeDirectory']=[{k:r.get(k) for k in (['id','name','phone','role','logoData'] if access.can(a,'support') or access.can(a,'clients') or access.can(a,'staff') else ['id','name'])} for r in records(c,'employees')]
     if a.get('employee'):
@@ -373,7 +372,7 @@ class Handler(BaseHTTPRequestHandler):
      if a.get('employee') and access.can(a,'support'):out['kitbalances']=[r for r in records(c,'kitbalances') if r.get('technician')==a['employee']] if not access.can(a,'stock') else out.get('kitbalances',[])
     if access.can(a,'support') and a.get('employee') and not access.can(a,'stock'):out['kituses']=[r for r in records(c,'kituses') if r['technician']==a['employee']]
     out['paymentmethods']=records(c,'paymentmethods') if any(access.can(a,k) for k in ('finance','clients','support','commercial')) else []
-    out['company']=[{k:v for k,v in company().items() if k not in ['backupFolder']} ] if not access.can(a,'settings') else records(c,'company')
+    out['company']=[public_row('company',{k:v for k,v in company().items() if k not in ['backupFolder']},a)] if not access.can(a,'settings') else [public_row('company',r,a) for r in records(c,'company')]
     return self.reply({'user':a,'data':out})
   if p.startswith('/api/check-photo/'):
    self.allow(a,'support');rid=p.rsplit('/',1)[1]
@@ -1443,10 +1442,29 @@ class Handler(BaseHTTPRequestHandler):
    with db() as c:
     c.execute('BEGIN IMMEDIATE');old=get(c,k,id) if id else None
     if k in ('cashmoves','cashsessions','dayclosings','banktransactions','networkmaps','fieldtemplates','fieldruns','stocklots','lotmoves','kitbalances','kituses','fieldexpenses','stocklosses','purchases','purchasesuggestions','automationrules','automationevents','warehouses','warehousebalances','stocktransfers','salesreturns','printjobs','licensingrules','cnpjlicenses'):raise ValueError('Use as operações específicas')
+    if k in ('clients','company') and d.get('action')!='delete':route_tools.normalize_geo(row,old)
+    if k=='softwares':
+     if d.get('action')=='delete':
+      if any(id in (m.get('softwareIds') or []) for m in records(c,'machines')):raise ValueError('Software vinculado a um terminal; desvincule antes de excluir')
+     else:
+      combined={**(old or {}),**row}
+      n=terminal_tools.clean(combined.get('name',''))
+      if not n:raise ValueError('Informe o nome do software')
+      h=combined.get('house','')
+      if h and not get(c,'houses',h):raise ValueError('Software house inválida')
+      release=terminal_tools.clean(combined.get('release',''))
+      if any(x['id']!=id and x.get('name','').casefold()==n.casefold() and x.get('house','')==h and x.get('release','').casefold()==release.casefold() for x in records(c,'softwares')):raise ValueError('Software já cadastrado')
+      row={key:val for key,val in row.items() if key in ('id','name','house','release','notes')}
+      row.update(name=n,house=h,release=release,notes=terminal_tools.clean(combined.get('notes',''),2000))
+    if k=='machines' and 'softwareIds' in row:
+     ids=row['softwareIds']
+     if not isinstance(ids,list) or len(ids)>200 or any(not isinstance(x,str) or not get(c,'softwares',x) for x in ids):raise ValueError('Software inválido')
+     row['softwareIds']=list(dict.fromkeys(ids))
     if k=='versions' and d.get('action')!='delete':
      scope=row.get('licenseScope',(old or {}).get('licenseScope','Terminal')) or 'Terminal'
      if scope not in ('Terminal','CNPJ'):raise ValueError('Tipo de licenciamento inválido')
      row['licenseScope']=scope
+     lc.version_price(row,old)
     if k=='houses' and 'licenseScopes' in row:
      raw=row.pop('licenseScopes')
      if isinstance(raw,str):raw=json.loads(raw)
@@ -1508,6 +1526,7 @@ class Handler(BaseHTTPRequestHandler):
        links=lc.contract_links(merged)
        if len(links)>1:raise ValueError('Use a lista de sistemas para vincular várias instalações')
        lc.validate_links(c,records,get,merged,links,old)
+      lc.contract_prices(c,records,get,row,old,links)
       merged={**(old or {}),**row}
       if merged.get('status')=='Ativo':
        changed=not old or any(merged.get(f)!=old.get(f) for f in ('client','name','method','status')) or set(lc.contract_links(merged))!=set(lc.contract_links(old or {}))

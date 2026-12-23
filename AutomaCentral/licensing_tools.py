@@ -237,3 +237,52 @@ def manage(c,records,get,save,kind,plan,d):
   save(c,'receivables',r)
  plan.update(billingDocument=doc,billingDate=dates[0],billingQuantity=qty,billingAmount=str(amt),billingInterval=mode,billingDays=days,billingNotes=str(d.get('notes') or '')[:2000]);save(c,kind,plan)
  return len(chosen)
+
+def version_price(row,old=None):
+ old=old or {};mode=row.get('priceMode',old.get('priceMode','')) or ''
+ if mode not in ('','Fixo','Alterável'):raise ValueError('Tipo de valor inválido')
+ if mode=='Fixo' and row.get('licensePrice',old.get('licensePrice')) in ('',None):raise ValueError('Informe o valor fixo da licença')
+ row['priceMode']=mode
+ value=row.get('licensePrice',old.get('licensePrice',''))
+ row['licensePrice']=str(cash(value)) if mode and value not in ('',None) else ''
+ return row
+
+def price_units(c,records,get,p,links):
+ machines={r['id']:r for r in records(c,'machines')};versions={r['id']:r for r in records(c,'versions')};clients={r['id']:r for r in records(c,'clients')}
+ seen=set();result=[]
+ for key in links:
+  kind={'s:':'systems','m:':'machines','l:':'cnpjlicenses'}[key[:2]]
+  r=get(c,kind,key[2:]) or {};h,v=installation_mapping(r,kind,machines,versions)
+  scope=(r.get('id') if kind=='cnpjlicenses' else cnpj_scope(r,kind,clients,machines,versions)) or key
+  if scope in seen:continue
+  seen.add(scope);ver=versions.get(v,{})
+  result.append((key,ver))
+ return result
+
+def contract_prices(c,records,get,row,old,links):
+ import json
+ combined={**(old or {}),**row}
+ if combined.get('contractType')!='Licença':
+  row.pop('licensePrices',None)
+  if old and old.get('licensePrices') and row.get('contractType') and row['contractType']!='Licença':row['licensePrices']=[]
+  return
+ units=price_units(c,records,get,combined,links)
+ configured=any(v.get('priceMode') in ('Fixo','Alterável') for _,v in units)
+ if 'licensePrices' not in row:
+  if configured and not old:raise ValueError('Calcule os valores das licenças no contrato')
+  if old and old.get('licensePrices') and (set(links)!=set(contract_links(old)) or cash(combined.get('amount'))!=cash(old.get('amount'))):raise ValueError('Recalcule os valores das licenças antes de alterar o contrato')
+  return
+ raw=row['licensePrices']
+ if isinstance(raw,str):
+  try:raw=json.loads(raw)
+  except ValueError:raise ValueError('Valores das licenças inválidos')
+ if not isinstance(raw,dict) or set(raw)!=set(k for k,_ in units):raise ValueError('Informe o valor de cada licença selecionada')
+ result=[];total=cash(0)
+ for key,v in units:
+  mode=v.get('priceMode') or 'Alterável'
+  if raw[key] in ('',None):raise ValueError('Informe o valor de cada licença')
+  val=cash(raw[key])
+  if mode=='Fixo' and val!=cash(v.get('licensePrice')):raise ValueError('O valor fixo da versão não pode ser alterado')
+  total+=val
+  result.append({'key':key,'version':v.get('id',''),'mode':mode,'amount':str(val)})
+ row['amount']=str(cash(total));row['licensePrices']=result

@@ -93,3 +93,9 @@
 .peripheral-remove82{margin-top:8px}
 .peripherals82 [hidden]{display:none!important}
 .netnode60 small{max-width:140px;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+
+.software-list83{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:5px;max-height:260px;overflow:auto}
+.software-choice83{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;padding:8px;border:1px solid var(--border);border-radius:5px}
+.software-choice83 input{width:auto!important;margin:0}.software-choice83[hidden]{display:none!important}
+.software-summary83{padding:5px 0;overflow-wrap:anywhere}
+.license-price83{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,140px);align-items:center;gap:8px;margin:8px 0}

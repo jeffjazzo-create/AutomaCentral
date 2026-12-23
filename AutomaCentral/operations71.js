@@ -144,7 +144,7 @@ const edit71=edit;edit=(k,id)=>{
  label.replaceWith(wrap);oldMachine.remove();
  let h=document.createElement('input');h.type='hidden';h.name='links';f.append(h);
  let search=$('#contractSearch74'),host=$('#contractList74'),hint=$('#contractLinkHint74'),all=$('#contractAll74'),clear=$('#contractClear74'),choices=[],selected=new Set(),previousClient=c.value;
- function sync(){h.value=JSON.stringify([...selected]);$('#contractCount74').textContent=selected.size+' selecionado(s)';clear.disabled=!selected.size}
+ function sync(){h.value=JSON.stringify([...selected]);$('#contractCount74').textContent=selected.size+' selecionado(s)';clear.disabled=!selected.size;contractPricing83(f,id,[...selected],choices)}
  function overlaps(key){let scope=contractScopes74({client:c.value,links:[key]});return [...selected].some(x=>x!==key&&[...contractScopes74({client:c.value,links:[x]})].some(y=>scope.has(y)))}
  function render(){
   let found=choices.filter(x=>norm(x.label).includes(norm(search.value)));
@@ -323,3 +323,41 @@ const table81=table;table=(k,list,extra=true)=>{let h=table81(k,list,extra);if(k
 const bind81=bind;bind=()=>{bind81();document.querySelectorAll('[data-oslabel81]').forEach(b=>b.onclick=()=>equipmentLabels81(b.dataset.oslabel81))};
 const edit81=edit;edit=(k,id)=>{edit81(k,id);if(k==='os'&&id&&by('os',id)&&equipment81(by('os',id)).length&&$('#modalform .modalfooter')){let b=document.createElement('button');b.type='button';b.textContent='Etiquetas dos equipamentos';b.onclick=()=>{if(confirm('As etiquetas usam os dados já salvos. Se houver alterações não salvas, salve antes de gerar. Continuar?'))equipmentLabels81(id)};$('#modalform .modalfooter').prepend(b)}};
 const render81=render;render=()=>{let id=new URLSearchParams(location.search).get('os');if(user&&id){if(perm('support')&&by('os',id)){view='os';current=null;render81();let u=new URL(location.href);u.searchParams.delete('os');history.replaceState(null,'',u);edit('os',id);return}let u=new URL(location.href);u.searchParams.delete('os');history.replaceState(null,'',u);render81();toast('OS não encontrada ou acesso não autorizado.');return}render81()};
+
+// Version price calculator. Each selected license is billed once; CNPJ choices are already grouped.
+function versionForPrice83(key){
+ let kind=key.startsWith('l:')?'cnpjlicenses':key.startsWith('s:')?'systems':'machines',r=by(kind,key.slice(2));
+ if(!r)return null;
+ if(kind==='cnpjlicenses')return by('versions',r.system);
+ if(kind==='machines')return by('versions',r.versionId);
+ let m=by('machines',r.machine);if(m?.client!==r.client)m=null;let h=r.house||by('versions',r.version)?.house||m?.house||'',v=r.version||((!m?.house||m.house===h)&&by('versions',m?.versionId)?.house===h&&m?.versionId)||'';
+ return by('versions',v);
+}
+function contractPricing83(f,id,keys,choices){
+ let type=f.elements.contractType,amount=f.elements.amount;if(!type||!amount)return;
+ let state=f._pricing83;
+ if(!state){
+  let host=document.createElement('section');host.className='form-section';host.id='contractPricing83';amount.closest('.form-section')?.before(host);
+  let hidden=document.createElement('input');hidden.type='hidden';hidden.name='licensePrices';hidden.disabled=true;f.append(hidden);
+  state=f._pricing83={host,hidden,active:!id,values:new Map(),original:amount.value,key:'',manual:amount.value};
+  type.addEventListener('change',()=>contractPricing83(f,id,state.keys,state.choices));
+ }
+ state.keys=keys;state.choices=choices;
+ let seen=new Set(),units=keys.filter(key=>{let x=choices.find(x=>x.key===key),scope=x?.scope||key;if(seen.has(scope))return false;seen.add(scope);return true}).map(key=>({key,version:versionForPrice83(key),label:choices.find(x=>x.key===key)?.label||key}));
+ let configured=units.some(u=>['Fixo','Alterável'].includes(u.version?.priceMode)),enabled=type.value==='Licença'&&units.length>0&&(configured||!!by('contracts',id)?.licensePrices?.length||state.active&&!!id);
+ state.host.hidden=!enabled;state.hidden.disabled=true;
+ if(!enabled){if(amount.readOnly){amount.readOnly=false;amount.value=state.manual}return}
+ if(id&&!state.active){state.host.innerHTML='<h3>Valor das licenças</h3><p class="muted">O valor existente será mantido até você recalcular. Parcelas já lançadas não serão alteradas automaticamente.</p><button type="button" id="priceRecalc83">Calcular pelos valores atuais</button>';state.host.querySelector('button').onclick=()=>{state.active=true;contractPricing83(f,id,state.keys,state.choices)};return}
+ if(!amount.readOnly)state.manual=amount.value;
+ amount.readOnly=true;state.hidden.disabled=false;
+ state.host.innerHTML='<h3>Composição do valor mensal</h3>'+units.map(u=>{
+  let fixed=u.version?.priceMode==='Fixo',v=fixed?u.version.licensePrice:state.values.get(u.key)??u.version?.licensePrice??'';
+  return '<label class="license-price83"><span>'+esc(u.label)+' <small class="muted">· '+(fixed?'Fixo':'Alterável')+'</small></span><input data-price83="'+esc(u.key)+'" type="number" step="0.01" min="0" required value="'+esc(v)+'" '+(fixed?'readonly':'')+'></label>';
+ }).join('')+'<p id="priceSum83" class="muted"></p>';
+ function total(){
+  let prices={},sum=0,complete=true;
+  state.host.querySelectorAll('[data-price83]').forEach(el=>{let v=el.value;state.values.set(el.dataset.price83,v);prices[el.dataset.price83]=v;if(v===''||!Number.isFinite(Number(v))||Number(v)<0)complete=false;else sum+=Math.round(Number(v)*100)});
+  state.hidden.value=JSON.stringify(prices);amount.value=complete?(sum/100).toFixed(2):'';state.host.querySelector('#priceSum83').textContent=complete?'Valor mensal total: '+fmt(sum/100):'Informe o valor de todas as licenças.';
+ }
+ state.host.querySelectorAll('[data-price83]').forEach(el=>el.oninput=total);total();
+}
