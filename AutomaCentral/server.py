@@ -322,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
    if kind not in ('os','receivables'):raise ValueError('Tipo inválido')
    self.allow(a,AREAS[kind])
    with db() as c:r=get(c,kind,q.get('id',[''])[0])
-   if not r or r.get('status') in ('Pago','Cancelado'):raise ValueError('Registro não elegível para Pix')
+   if not r or r.get('status') in ('Pago','Cancelado') or (kind=='os' and r.get('paymentMode')=='Sem pagamento'):raise ValueError('Registro não elegível para Pix')
    amount=os_tools.cash(r.get('amount'))
    if kind=='receivables':amount+=os_tools.cash(r.get('interest'))-os_tools.cash(r.get('discount'))-os_tools.cash(r.get('paid'))
    payload=os_tools.validate_pix(r['pixPayload']) if kind=='os' and r.get('pixPayload') else os_tools.static_pix(company(),amount,kind+':'+r['id'])
@@ -737,6 +737,32 @@ class Handler(BaseHTTPRequestHandler):
    with db() as c:
     c.execute('BEGIN IMMEDIATE');r=ops64.ticket_os(c,records,get,save,a,d);audit(c,a,'gerar OS do atendimento','os',r)
    return self.reply(r)
+  if p=='/api/service-action':
+   self.allow(a,'support',True)
+   k=d.get('kind');action=d.get('action');rid=d.get('id')
+   if k not in ('os','visits') or action not in ('cancel','delete'):raise ValueError('Operação inválida')
+   if action=='delete' and not access.admin(a):raise PermissionError('Exclusão exclusiva do administrador')
+   with db() as c:
+    c.execute('BEGIN IMMEDIATE');r=get(c,k,rid)
+    if not r:raise ValueError('Registro inexistente')
+    canceled='Cancelado' if k=='os' else 'Cancelada'
+    if action=='cancel' and r.get('status')==canceled:return self.reply(r)
+    if k=='os':
+     if r.get('posted') or r.get('signature'):raise ValueError('OS movimentada ou assinada protegida; não é possível cancelar ou excluir')
+     if any(x.get('os')==rid and x.get('status') in ('Consumido','Finalizado') for x in records(c,'kituses')):raise ValueError('Estorne o consumo do kit antes de cancelar ou excluir')
+     if action=='cancel' and any(x.get('os')==rid and x.get('status') in ('Agendada','Em visita') for x in records(c,'visits')):raise ValueError('Cancele ou conclua as visitas em aberto antes de cancelar a OS')
+     if action=='delete':
+      if r.get('ticket') or any(x.get('os')==rid for x in records(c,'tickets')):raise ValueError('OS vinculada a atendimento: use Cancelar para preservar o histórico')
+      if any(x.get('os')==rid for kind in ('visits','fieldruns','fieldexpenses','kituses','stocklosses','rmas') for x in records(c,kind)):raise ValueError('OS com registros vinculados: use Cancelar para preservar o histórico')
+     if any(x.get('source')==rid for kind in ('receivables','payables','stockmoves','cashmoves') for x in records(c,kind)):raise ValueError('OS com movimentação registrada: operação protegida')
+    else:
+     if action=='delete' and (r.get('startedAt') or r.get('completedAt') or r.get('tracking') or r.get('checkin') or r.get('status') in ('Em visita','Concluída') or any(x.get('visits')==rid for x in records(c,'fieldexpenses')) or any(x.get('visit')==rid for x in records(c,'mobileevents'))):raise ValueError('Visita com histórico de execução: use Cancelar')
+     tracking.stop(c,r,save)
+    if action=='delete':
+     c.execute('DELETE FROM records WHERE kind=? AND id=?',(k,rid));audit(c,a,'excluir',k,r);return self.reply({'ok':True})
+    r.update(status=canceled,canceledAt=access.now(),canceledBy=a['login'])
+    r=save(c,k,r);audit(c,a,'cancelar',k,r)
+   return self.reply(r)
   if p=='/api/visit-status':
    self.allow(a,'support',True)
    with db() as c:
@@ -1075,7 +1101,7 @@ class Handler(BaseHTTPRequestHandler):
    if not signer:raise ValueError('Informe o nome de quem assina')
    with db() as c:
     c.execute('BEGIN IMMEDIATE');r=get(c,'os',d.get('id'))
-    if not r or r.get('signature'):raise ValueError('OS inexistente ou já assinada')
+    if not r or r.get('signature') or r.get('status')=='Cancelado':raise ValueError('OS inexistente, cancelada ou já assinada')
     r['signature']={'signer':signer,'image':'data:image/png;base64,'+base64.b64encode(out.getvalue()).decode(),'date':access.now(),'operator':a['login']};save(c,'os',r);audit(c,a,'registrar assinatura','os',r)
    return self.reply({'ok':True})
   if p=='/api/alert-ack':
@@ -1486,11 +1512,16 @@ class Handler(BaseHTTPRequestHandler):
      if (old or {}).get('status')==ops64.TICKET_TRANSFERRED or (old or {}).get('os'):raise ValueError('Atendimento encaminhado: continue pela OS vinculada')
      if row.get('status')==ops64.TICKET_TRANSFERRED:raise ValueError('Use a ação Gerar OS')
      for f in ('os','handoffAt','handoffBy','handoffLegacy'):row.pop(f,None)
+    if k in ('os','visits'):
+     canceled='Cancelado' if k=='os' else 'Cancelada'
+     if d.get('action')=='delete' or row.get('status')==canceled:raise ValueError('Use a ação Cancelar ou Excluir na ficha do registro')
+     if old and old.get('status')==canceled:raise ValueError('Registro cancelado protegido contra alterações')
     if k=='visits':
      merged={**(old or {}),**row}
      if merged.get('os'):
       o=get(c,'os',merged['os'])
       if not o or o.get('client')!=merged.get('client'):raise ValueError('OS não pertence ao cliente da visita')
+      if o.get('status')=='Cancelado':raise ValueError('OS cancelada não permite novas visitas ou alterações')
       if o.get('technician') and o['technician']!=merged.get('technician'):raise ValueError('Técnico da visita deve ser o responsável da OS')
      row.pop('tracking',None)
      if old and (row.get('status',old.get('status'))!='Em visita' or row.get('technician',old.get('technician'))!=old.get('technician')):

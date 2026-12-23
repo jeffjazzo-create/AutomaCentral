@@ -63,6 +63,9 @@ def post(c,records,get,save,move,a,k,r):
         r['costTotal']=str(cost)
     if k=='certissued':r['costTotal']=str(cash(r.get('certificateCost')))
     amount=cash(r.get('amount'));payment=r.get('paymentMethod');mode=r.get('paymentMode')
+    if mode=='Sem pagamento' and k=='os':
+        r.update(paymentMethod='Sem pagamento',payment='Sem pagamento',dueDate='',account=None,pixPayload='',pixAmount='',posted=True,postedDate=today(),status='Pronto')
+        return save(c,k,r)
     if mode not in ('Recebido agora','A receber'):raise ValueError('Selecione a condição de pagamento')
     splitpay=r.get('paymentLines') if k=='sales' else None
     breakdown=[]

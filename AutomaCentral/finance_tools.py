@@ -75,7 +75,7 @@ def report(c,records,get,start,end,opening=0):
             if not r.get('posted'):continue
             sources.add(r['id'])
             if inperiod(r.get('postedDate')):
-                apply(r,cents(r.get('amount')),'Receita operacional');apply(r,cents(r.get('costTotal')),'Custo direto')
+                apply(r,0 if k=='os' and r.get('paymentMode')=='Sem pagamento' else cents(r.get('amount')),'Receita operacional');apply(r,cents(r.get('costTotal')),'Custo direto')
     for r in records(c,'salesreturns'):
         if inperiod(r.get('date')):
             apply(r,-cents(r.get('amount')),'Receita operacional');apply(r,-cents(r.get('costReversal')),'Custo direto')

@@ -1,16 +1,16 @@
 Unicode true
 Name "AutomaCentral"
-OutFile "../AutomaCentral-Setup-0.6.24-x64.exe"
+OutFile "../AutomaCentral-Setup-0.6.25-x64.exe"
 InstallDir "$LOCALAPPDATA\Codegris\AutomaCentral"
 InstallDirRegKey HKCU "Software\Codegris\AutomaCentral" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 Icon "payload/automacentral.ico"
 UninstallIcon "payload/automacentral.ico"
-VIProductVersion "0.6.24.0"
+VIProductVersion "0.6.25.0"
 VIAddVersionKey "ProductName" "AutomaCentral"
 VIAddVersionKey "FileDescription" "Instalador completo do servidor AutomaCentral"
-VIAddVersionKey "FileVersion" "0.6.24.0"
+VIAddVersionKey "FileVersion" "0.6.25.0"
 VIAddVersionKey "LegalCopyright" "AutomaCentral"
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -24,7 +24,7 @@ Var BackupCode
 !define MUI_ICON "payload/automacentral.ico"
 !define MUI_UNICON "payload/automacentral.ico"
 !define MUI_WELCOMEPAGE_TITLE "AutomaCentral"
-!define MUI_WELCOMEPAGE_TEXT "Instalação do sistema de gestão 0.6.24 para Windows 64 bits.$\r$\n$\r$\nInclui Python, servidor local e controle pela bandeja. Detecta instalações anteriores automaticamente, encerra o servidor gerenciado e tenta criar uma cópia de segurança antes de atualizar. Se falhar, você pode continuar sem a cópia, mediante confirmação. A pasta dados nunca é substituída. Se você instalou manualmente, encerre o servidor e selecione a pasta anterior."
+!define MUI_WELCOMEPAGE_TEXT "Instalação do sistema de gestão 0.6.25 para Windows 64 bits.$\r$\n$\r$\nInclui Python, servidor local e controle pela bandeja. Detecta instalações anteriores automaticamente, encerra o servidor gerenciado e tenta criar uma cópia de segurança antes de atualizar. Se falhar, você pode continuar sem a cópia, mediante confirmação. A pasta dados nunca é substituída. Se você instalou manualmente, encerre o servidor e selecione a pasta anterior."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
 !define MUI_PAGE_CUSTOMFUNCTION_PRE DirectoryPre
@@ -120,7 +120,7 @@ Section "Sistema de gestão + Python integrado (obrigatório)" Main
   CreateShortCut "$SMPROGRAMS\AutomaCentral\Gestão.lnk" "$INSTDIR\AutomaCentral.exe" "" "$INSTDIR\automacentral.ico"
   CreateShortCut "$SMPROGRAMS\AutomaCentral\Desinstalar.lnk" "$INSTDIR\Desinstalar.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AutomaCentral" "DisplayName" "AutomaCentral"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AutomaCentral" "DisplayVersion" "0.6.24"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AutomaCentral" "DisplayVersion" "0.6.25"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AutomaCentral" "Publisher" "AutomaCentral"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AutomaCentral" "DisplayIcon" "$INSTDIR\automacentral.ico"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AutomaCentral" "UninstallString" '$\"$INSTDIR\Desinstalar.exe$\"'
