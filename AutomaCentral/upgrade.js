@@ -215,7 +215,7 @@ clientPage=()=>{prevClient21();let c=by('clients',current);if(!c)return;
 const navSymbols21={dashboard:'▦',clients:'♙',tickets:'☏',os:'▤',calendar:'▧',tasks:'☷',maintenance:'⚒',visits:'⌖',knowledge:'▩',quotes:'＄',orders:'▱',sales:'◈',products:'⬡',stockmoves:'⇄',inventories:'☑',equipment:'▥',suppliers:'♧',receivables:'↙',payables:'↗',monthly:'◷',contracts:'✎',machines:'▣',systems:'⌘',inactive:'♥',map:'◎',employees:'♟',punches:'◴',notes:'✐',houses:'⌂',versions:'↻',softwares:'▣',terminaltypes:'▨',remoteproviders:'↔',categories:'◫',accountants:'∑',resellers:'♢',company:'⚙',users:'♚',audit:'✓',backup:'☁',boletos:'▬'};
 
 /* 0.3.0 — support, access, company, contracts and operational timekeeping */
-const AC_VERSION='0.6.27';
+const AC_VERSION='0.6.28';
 const permissionNames30={clients:'Clientes, máquinas e contratos',support:'Atendimentos, visitas, OS e conhecimento',stock:'Estoque e compras',commercial:'Vendas e orçamentos',finance:'Financeiro e cobranças',staff:'Funcionários e ponto',catalog:'Cadastros auxiliares',settings:'Configurações',notes:'Notas internas'};
 const empRows30=()=>rows('employees').length?rows('employees'):rows('employeeDirectory');
 const emp30=id=>empRows30().find(e=>e.id===id);

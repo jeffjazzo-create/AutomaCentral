@@ -6,7 +6,7 @@ from urllib.parse import urlparse,parse_qs,quote
 from datetime import datetime,timezone,timedelta,date
 import license_tool, calendar, os_tools, re, urllib.request, urllib.error
 import argparse,sqlite3,json,os,uuid,secrets,hashlib,ssl,time,threading,tempfile,base64,hmac,mimetypes,subprocess
-import checklist_tools as checklist, stock_tools as stock
+import checklist_tools as checklist, stock_tools as stock, xml_products, client_task_tools
 import tracking_tools as tracking, label_tools as labels
 import commercial_tools as commerce, monitoring_tools as monitor, finance_tools as fin, bulk_tools as bulk
 import operations64 as ops64
@@ -21,7 +21,7 @@ DB=DATA/'automacentral.sqlite3'
 drive_backup.CONFIG=DATA/'drive-backup.json'
 AREAS={k:v for v,keys in {
  'clients':'clients machines systems cnpjlicenses contracts accountants resellers contacts certissued equipmenthistory networkmaps licensingrules',
- 'support':'tickets os tasks events visits knowledge maintenance fees checklists fieldtemplates fieldruns fieldexpenses',
+ 'support':'tickets os tasks clienttasks events visits knowledge maintenance fees checklists fieldtemplates fieldruns fieldexpenses',
  'stock':'products suppliers stockmoves inventories equipment stocklots lotmoves kitbalances kituses stocklosses productcategories productdepartments purchases purchasesuggestions rmas warehouses warehousebalances stocktransfers',
  'commercial':'quotes orders sales opportunities salesreturns printjobs',
  'finance':'receivables payables payments monthly paymentmethods cashmoves cashsessions dayclosings financialcategories costcenters bankaccounts banktransactions recurring salesgoals',
@@ -1391,6 +1391,25 @@ class Handler(BaseHTTPRequestHandler):
    with db() as c:
     c.execute('BEGIN IMMEDIATE');row=settle_row(c,a,k,get(c,k,d['id']),d)
    return self.reply(row)
+  if p=='/api/xml-products':
+   self.allow(a,'stock')
+   result=xml_products.extract(d.get('files'))
+   if d.get('action')=='export':return self.reply(xml_products.export(result),typ='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename=produtos-xml.xlsx'})
+   if d.get('action')!='preview':raise ValueError('Ação inválida')
+   return self.reply(xml_products.preview(result))
+  if p=='/api/grid-stock':
+   self.allow(a,'stock',True)
+   with db() as c:
+    c.execute('BEGIN IMMEDIATE');prod=get(c,'products',d.get('id'))
+    if not prod or prod.get('type')=='Serviço':raise ValueError('Produto inválido')
+    if d.get('quantity') in ('',None) or d.get('expected') in ('',None):raise ValueError('Informe quantidade')
+    desired=os_tools.dec(d['quantity'],'Quantidade')
+    expected=wh.D(d['expected'])
+    if not expected.is_finite() or expected!=wh.D(prod.get('quantity')):raise ValueError('O saldo mudou; atualize a grade e tente novamente')
+    if desired==expected:return self.reply(prod)
+    inv=save(c,'inventories',{'product':prod['id'],'expected':float(expected),'counted':float(desired),'location':'principal','date':commerce.today(),'status':'Em conferência','notes':'Ajuste direto na grade de produtos','operator':a['login']})
+    row=apply_inventory(c,inv['id'],a);audit(c,a,'ajustar estoque pela grade','inventories',row)
+    return self.reply(get(c,'products',prod['id']))
   if p=='/api/count':
    self.allow(a,'stock',True)
    with db() as c:
@@ -1508,6 +1527,7 @@ class Handler(BaseHTTPRequestHandler):
      if gender=='Outro' and not str(row.get('genderOther',(old or {}).get('genderOther',''))).strip():raise ValueError('Informe a descrição')
      if gender!='Outro':row['genderOther']=''
 
+    if k=='clienttasks' and d.get('action')!='delete':row=client_task_tools.validate(c,get,row,old,a,access.now)
     if k=='tickets' and old and old.get('status')=='Resolvido' and not access.admin(a):raise PermissionError('Atendimento resolvido: somente administrador pode alterar')
     if k=='tickets':
      if (old or {}).get('status')==ops64.TICKET_TRANSFERRED or (old or {}).get('os'):raise ValueError('Atendimento encaminhado: continue pela OS vinculada')
